@@ -1,0 +1,58 @@
+{{define "tasks"}}{{template "head" .}}
+{{$c := .Context}}{{$d := .Data}}
+<form method="get" action="{{prefix}}/tasks" class="filters">
+{{template "ctx" $c}}
+<select name="scope" aria-label="Scope">
+<option value="mine"{{if eq $d.Scope "mine"}} selected{{end}}>My tasks</option>
+<option value="team"{{if eq $d.Scope "team"}} selected{{end}}>Team</option>
+</select>
+<select name="status" aria-label="Status">
+<option value=""{{if eq $d.Status ""}} selected{{end}}>Open</option>
+<option value="done"{{if eq $d.Status "done"}} selected{{end}}>Done</option>
+<option value="waived"{{if eq $d.Status "waived"}} selected{{end}}>Waived</option>
+<option value="any"{{if eq $d.Status "any"}} selected{{end}}>All</option>
+</select>
+<input type="search" name="q" value="{{$d.Q}}" placeholder="Search title" aria-label="Search">
+<button>Filter</button>
+</form>
+{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}
+<table><thead><tr><th>Title</th><th>Matter</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
+{{range $d.Tasks}}<tr>
+<td>{{.Title}}</td>
+<td>{{.MatterNumber}} {{.MatterName}}</td>
+<td>{{with .DueOn}}{{.}}{{else}}—{{end}}</td>
+<td><span class="tag">{{.Status}}</span></td>
+<td>{{if eq .Status "open"}}
+<form method="post" action="{{prefix}}/api/tasks/{{.ID}}" class="inline">{{template "ctx" $c}}
+<input type="hidden" name="_return" value="/tasks?scope={{$d.Scope}}">
+<input type="hidden" name="status" value="done"><button>Done</button></form>
+{{end}}</td>
+</tr>{{end}}
+</tbody></table>{{end}}
+<h2>Failed workflow runs</h2>
+{{range $d.Runs}}{{if or (eq .Result "failed") (eq .Result "unresolved")}}
+<p><strong>{{.Result}}</strong> {{.EventAction}} — {{.ErrorMessage}}</p>
+{{end}}{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "widget"}}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>My tasks</title>
+<link rel="stylesheet" href="{{prefix}}/static/style.css">
+<script src="{{prefix}}/static/app.js" defer></script>
+</head>
+<body class="widget">
+{{if not .Data.Tasks}}<p>No open tasks.</p>{{else}}<ul>
+{{range .Data.Tasks}}<li><a href="{{link $.Context "/tasks"}}" data-navigate="/modules/workflows/tabs/tasks" data-matter="{{.MatterID}}">{{.Title}}</a>
+{{with .DueOn}} <small>{{.}}</small>{{end}}
+{{with .MatterNumber}} <small class="muted">{{.}}</small>{{end}}</li>{{end}}
+</ul>{{end}}
+</body></html>{{end}}
+
+{{define "search"}}{{template "head" .}}
+{{$c := .Context}}{{$d := .Data}}
+<form method="get" action="{{prefix}}/search">{{template "ctx" $c}}
+<input type="search" name="q" value="{{$d.Q}}" placeholder="Search tasks" aria-label="Search tasks"><button>Search</button></form>
+{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}<ul>
+{{range $d.Tasks}}<li>{{.Title}} <small class="muted">{{.MatterNumber}} {{.MatterName}}</small> <span class="tag">{{.Status}}</span></li>{{end}}
+</ul>{{end}}
+{{template "foot" .}}{{end}}

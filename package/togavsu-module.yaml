@@ -1,0 +1,195 @@
+# Workflows: practice-area templates of tasks, deadlines, calendar events, documents and
+# messages, applied to a matter by hand or by trigger, plus the firm's tasks.
+id: workflows
+name: Workflows
+version: "1.0.0"
+author: Chariton Media
+homepage: https://github.com/CharitonMedia/togavsu-workflows
+license: Same as Togavsu
+price: Free
+container:
+  image: ghcr.io/charitonmedia/togavsu-workflows
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  port: 8080
+  events: /events
+permissions:
+  - scope: matters:read
+    reason: Read matters, parties and practice areas when applying a workflow or listing tasks.
+  - scope: contacts:read
+    reason: Resolve party roles for assignee rules.
+  - scope: users:directory
+    reason: Resolve named users and show assignee names on tasks and templates.
+  - scope: deadlines:read
+    reason: Read deadlines created by workflow steps.
+  - scope: deadlines:write
+    reason: Create and move deadlines from deadline steps.
+  - scope: calendar:read
+    reason: Read calendar events created by workflow steps.
+  - scope: calendar:write
+    reason: Create and move calendar events from calendar steps.
+  - scope: events:read
+    reason: Hear matter, deadline, calendar, Doc Tender and intake events that fire triggers.
+  - scope: events:write
+    reason: Write workflow.applied, workflow.step_done, task.created and task.done.
+  - scope: notifications:write
+    reason: Remind assignees of upcoming task due dates.
+  - scope: settings:read
+    reason: Read practice areas for workflow filters.
+  - scope: firm:read
+    reason: Read the firm profile time zone for task due reminders.
+  - scope: contracts:call
+    required: false
+    reason: Generate documents through documents.generate.v1 when a document step runs.
+  - scope: mail:send
+    required: false
+    reason: Send message steps marked auto-send, and send drafts a person confirms.
+  - scope: notes:write
+    required: false
+    reason: Leave a matter note when a workflow step records one.
+consumes:
+  - contract: documents.generate.v1
+widgets:
+  - id: my-tasks
+    title: My tasks
+    path: /widget/my-tasks
+    size:
+      w: 4
+      h: 3
+    sizes:
+      - w: 4
+        h: 3
+      - w: 6
+        h: 4
+    roles: [admin, attorney, staff]
+    target:
+      tab: tasks
+tabs:
+  - id: tasks
+    title: Tasks
+    placement: home
+    path: /tasks
+  - id: matter-workflow
+    title: Workflow
+    placement: matter
+    path: /matter
+  - id: templates
+    title: Workflow templates
+    placement: home
+    path: /templates
+matter_items:
+  - id: add-task
+    kind: action
+    title: Add task
+    path: /matter/add-task
+quick_create:
+  - id: task
+    title: Task
+    path: /quick/task
+search_scopes:
+  - id: tasks
+    title: Tasks
+    path: /search
+sidebar:
+  - id: templates
+    title: Workflow templates
+    path: /templates
+    section: litigation
+    icon: file
+    order: 240
+help:
+  heading: Workflows
+  pages:
+    - id: overview
+      title: Workflows
+      keywords: [workflow, template, task, milestone, trigger]
+      covers: [/modules/workflows/tabs/tasks, /modules/workflows/tabs/matter-workflow]
+      body: |
+        Give each practice area its standard steps. Apply a versioned template to a matter,
+        or let a trigger apply it. The module also holds the firm's tasks.
+
+        **Where it is:** the home **Tasks** tab, the matter **Workflow** tab, and admin
+        **Workflow templates**.
+
+        Every screen action is also a JSON endpoint under `/m/workflows/api/`, described at
+        `/m/workflows/api/openapi.json`, for agents with a context token.
+    - id: templates
+      title: Workflow templates
+      keywords: [template, version, step, milestone, trigger]
+      covers: [/modules/workflows/tabs/templates]
+      body: |
+        Admins keep versioned lists of tasks, deadlines, calendar events, documents and
+        messages, timed from named milestones in business or calendar days.
+
+        Applying takes the current version; later edits never change a matter it was
+        already applied to. Message steps draft for a person by default; mark one
+        auto-send when the firm wants the module to send through core mail.
+    - id: tasks
+      title: Tasks
+      keywords: [task, due, widget]
+      covers: [/modules/workflows/tabs/tasks, workflows.my-tasks]
+      body: |
+        The **Tasks** tab and **My tasks** widget list open work by assignee and due date.
+        A walled matter's tasks never show to a user outside the wall.
+        Failed and unresolved workflow runs appear below the task list. The JSON run log
+        is GET /m/workflows/api/runs with matter_id, limit and offset; walls are applied
+        before pagination. Page size is capped by runs_page_limit, including requests
+        without a limit. Failed events retry up to three attempts, then remain failed.
+        Reminders run independently on task_reminder_poll_seconds, using the firm's time
+        zone from the core firm profile. An unreadable or invalid time zone leaves
+        reminders unsent and is logged for retry.
+        An unreadable task matter records a reminder error once and pauses that task's
+        reminders until the task changes.
+events:
+  - matter.created
+  - matter.updated
+  - matter.closed
+  - deadline.updated
+  - calendar_event.created
+  - doc_tender.category_updated
+  - intake.questionnaire_submitted
+emits:
+  - workflow.applied
+  - workflow.step_done
+  - task.created
+  - task.done
+notifications:
+  - kind: task_due
+    label: Task due soon
+    default_channels: [in_app, email]
+data:
+  views:
+    - name: tasks
+      record: matter
+      key: matter_id
+      columns:
+        - name: task_id
+        - name: title
+        - name: assignee_user_id
+        - name: due_on
+        - name: status
+settings:
+  - key: business_weekdays
+    label: Business weekdays (comma-separated, 1=Monday … 7=Sunday)
+    type: string
+    default: "1,2,3,4,5"
+  - key: federal_holidays
+    label: Holiday dates to skip for business-day offsets (YYYY-MM-DD, comma-separated)
+    type: string
+    default: ""
+  - key: default_offset_unit
+    label: Default offset unit for new steps
+    type: enum
+    options: [business, calendar]
+    default: business
+  - key: task_due_reminder_hours
+    label: Hours before a task due date to remind the assignee
+    type: int
+    default: "24"
+  - key: task_reminder_poll_seconds
+    label: Seconds between task reminder checks
+    type: int
+    default: "60"
+  - key: runs_page_limit
+    label: Maximum workflow runs per page
+    type: int
+    default: "50"

@@ -1,0 +1,20 @@
+body { font-family: Georgia, "Times New Roman", serif; margin: 0; padding: 1rem 1.25rem; color: #1a1a1a; background: #f7f4ef; }
+main { max-width: 52rem; }
+h1 { font-size: 1.35rem; margin: 0 0 .5rem; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid #d9d2c5; vertical-align: top; }
+.muted, .note { color: #5c564c; }
+.error { color: #8b1e1e; }
+.tag { background: #ebe4d8; border-radius: 4px; padding: 0 6px; font-size: .85em; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.75rem 0; }
+.actions a, .actions button { margin-right: 0.5rem; }
+button, .btn { font: inherit; padding: 0.35rem 0.7rem; cursor: pointer; }
+input, select, textarea { font: inherit; padding: 0.3rem 0.4rem; }
+label { display: block; margin: 0.5rem 0 0.2rem; }
+form.inline { display: inline; }
+.filters input, .filters select { margin-right: .4rem; }
+body.widget { padding: 8px; }
+body.widget ul { margin: 0; padding-left: 1rem; }
+.matter { color: #5c564c; margin-top: 0; }
+

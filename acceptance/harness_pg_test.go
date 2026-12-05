@@ -1,0 +1,383 @@
+package acceptance
+
+import (
+	"bytes"
+	"crypto/ed25519"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	workflows "github.com/CharitonMedia/togavsu-workflows"
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
+	"github.com/CharitonMedia/togavsu/pkg/modulekit/coretest"
+)
+
+// Acceptance suite on the composed core (pkg/modulekit/coretest). The module is
+// installed from its signed package, approved, and served in-process.
+//
+// A criterion whose CORE item is missing from the pinned core is written in full and
+// skipped with t.Skip("needs CORE-XX") only after Accepts/OpenAPI shows it is absent.
+
+const (
+	docsFixtureID        = "docs-gen-fixture"
+	docsGenerateContract = "documents.generate.v1"
+	docsFakeFileID       = "00000000-0000-7000-8000-d0c5gen00001"
+)
+
+type kit struct {
+	*coretest.Core
+	t            *testing.T
+	logs         *syncBuffer
+	api          map[string]any
+	signed       []byte
+	priv         ed25519.PrivateKey
+	server       *workflows.Server
+	docsLinked   bool
+	docsFakeFile string
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+// newKit starts the core, serves the workflows module and builds its signed package
+// with a throwaway key, without installing it.
+func newKit(t *testing.T) *kit { return newKitWithTransport(t, nil) }
+
+func newKitWithTransport(t *testing.T, transport http.RoundTripper, now ...func() time.Time) *kit {
+	t.Helper()
+	c := coretest.New(t)
+	k := &kit{Core: c, t: t, logs: &syncBuffer{}, docsFakeFile: docsFakeFileID}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("module log:\n%s", k.logs.String())
+		}
+	})
+	c.Serve(workflows.ID, func(m coretest.Module) http.Handler {
+		var clock func() time.Time
+		if len(now) > 0 {
+			clock = now[0]
+		}
+		k.server = workflows.New(workflows.Config{
+			Now:  clock,
+			Core: m.CoreURL, Token: m.Token, WebhookSecret: m.WebhookSecret, DB: m.DB,
+			HTTP: &http.Client{Transport: transport}, SkewSeconds: 300, Log: log.New(k.logs, "", 0),
+		})
+		return k.server.Handler()
+	})
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.priv = priv
+	k.signed, _, err = modulekit.BuildInstallable(priv, shipped(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.TrustKey("Workflows test key", pub)
+	r := c.NewClient().Do("GET", "/api/v1/openapi.json", nil)
+	if r.Code != http.StatusOK {
+		t.Fatalf("openapi: %d", r.Code)
+	}
+	if err := json.Unmarshal([]byte(r.Body), &k.api); err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// installed is newKit with the workflows module installed and every permission approved.
+func installed(t *testing.T) *kit {
+	t.Helper()
+	k := newKit(t)
+	k.Install(k.signed)
+	k.ApproveAll(workflows.ID)
+	return k
+}
+
+// installedWithDocs is installed plus a tiny signed documents.generate.v1 provider,
+// linked for workflows via POST /api/v1/modules/contract-links.
+func installedWithDocs(t *testing.T) *kit {
+	t.Helper()
+	k := installed(t)
+	k.needs("CORE-31")
+	k.installDocsFixture()
+	k.linkDocs()
+	return k
+}
+
+func shipped(t *testing.T) map[string][]byte {
+	t.Helper()
+	f, err := workflows.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func installable(t *testing.T) (map[string][]byte, []modulekit.Held) {
+	t.Helper()
+	ip, err := modulekit.Installable(shipped(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ip.Files, ip.Held
+}
+
+// has reports whether the core OpenAPI serves method at path.
+func (k *kit) has(method, path string) bool {
+	paths, _ := k.api["paths"].(map[string]any)
+	ops, _ := paths[path].(map[string]any)
+	_, ok := ops[strings.ToLower(method)]
+	return ok
+}
+
+// needs skips unless every named CORE item is present in Accepts().CoreItems, or (when
+// detectable) on the core OpenAPI surface.
+func (k *kit) needs(items ...string) {
+	k.t.Helper()
+	for _, item := range items {
+		if !k.landed(item) {
+			k.t.Skip("needs " + item)
+		}
+	}
+}
+
+func (k *kit) landed(item string) bool {
+	acc := modulekit.Accepts()
+	if slices.Contains(acc.CoreItems, item) {
+		return true
+	}
+	switch item {
+	case "CORE-30":
+		// Wider service calls: createDeadline / createCalendarEvent as a module token.
+		return k.has("POST", "/api/v1/deadlines") && k.has("POST", "/api/v1/calendar-events")
+	case "CORE-31":
+		return k.has("POST", "/api/v1/modules/contract-links")
+	case "CORE-04", "CORE-05", "CORE-29":
+		return k.has("POST", "/api/v1/mail/messages")
+	}
+	return false
+}
+
+// --- Calling the module as a viewer through the core's /m/ route ---
+
+func (k *kit) ctx(who, matter string) string {
+	k.t.Helper()
+	body := map[string]any{}
+	if matter != "" {
+		body["matter_id"] = matter
+	}
+	r := k.As(who).Do("POST", "/api/v1/modules/"+workflows.ID+"/context-tokens", body)
+	if r.Code != http.StatusCreated {
+		return ""
+	}
+	tok, _ := r.JSON["token"].(string)
+	return tok
+}
+
+func at(path, tok string) string {
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return "/m/" + workflows.ID + path + sep + "context=" + url.QueryEscape(tok)
+}
+
+func (k *kit) do(who, method, path, matter string, body any) coretest.Resp {
+	k.t.Helper()
+	return k.doTok(k.As(who), k.ctx(who, matter), method, path, body)
+}
+
+func (k *kit) doTok(u *coretest.User, tok, method, path string, body any) coretest.Resp {
+	k.t.Helper()
+	return u.Do(method, at(path, tok), body)
+}
+
+func (k *kit) want(r coretest.Resp, code int) coretest.Resp {
+	k.t.Helper()
+	if r.Code != code {
+		k.t.Fatalf("status %d, want %d: %s", r.Code, code, r.Body)
+	}
+	return r
+}
+
+func (k *kit) decode(r coretest.Resp, v any) {
+	k.t.Helper()
+	if err := json.Unmarshal([]byte(r.Body), v); err != nil {
+		k.t.Fatalf("not JSON (%d): %s", r.Code, r.Body)
+	}
+}
+
+func (k *kit) id(r coretest.Resp) string {
+	k.t.Helper()
+	id, _ := r.JSON["id"].(string)
+	if id == "" {
+		k.t.Fatalf("no id in %d %s", r.Code, r.Body)
+	}
+	return id
+}
+
+func (k *kit) coreJSON(who, path string, v any) coretest.Resp {
+	k.t.Helper()
+	r := k.As(who).Do("GET", path, nil)
+	if v != nil && r.Code == http.StatusOK {
+		k.decode(r, v)
+	}
+	return r
+}
+
+func (k *kit) moduleCount(q string, args ...any) int {
+	k.t.Helper()
+	var n int
+	if err := k.ModuleDB(workflows.ID).QueryRow(q, args...).Scan(&n); err != nil {
+		k.t.Fatalf("%s: %v", q, err)
+	}
+	return n
+}
+
+func (k *kit) setModuleSetting(key, value string) {
+	k.t.Helper()
+	k.Admin.Must(http.StatusOK, "PUT", "/api/v1/modules/"+workflows.ID+"/settings", map[string]string{key: value})
+}
+
+// --- Tiny documents.generate.v1 fixture provider (acceptance only) ---
+
+func (k *kit) installDocsFixture() {
+	k.t.Helper()
+	k.Serve(docsFixtureID, func(m coretest.Module) http.Handler {
+		return docsFixtureHandler(k.docsFakeFile, m.WebhookSecret)
+	})
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	signed, _, err := modulekit.BuildInstallable(priv, docsFixtureFiles())
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	k.TrustKey("Docs generate fixture key", pub)
+	k.Install(signed)
+	k.ApproveAll(docsFixtureID)
+}
+
+func (k *kit) linkDocs() {
+	k.t.Helper()
+	k.Admin.Must(http.StatusCreated, "POST", "/api/v1/modules/contract-links", map[string]any{
+		"contract": docsGenerateContract, "consumer_id": workflows.ID, "provider_id": docsFixtureID,
+	})
+	k.docsLinked = true
+}
+
+func docsFixtureFiles() map[string][]byte {
+	manifest := fmt.Sprintf(`id: %s
+name: Documents Generate Fixture
+version: "1.0.0"
+author: Chariton Media
+homepage: https://github.com/CharitonMedia/togavsu-workflows
+license: Same as Togavsu
+price: Free
+container:
+  image: ghcr.io/charitonmedia/togavsu-docs-gen-fixture
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+  port: 8080
+  events: /events
+permissions:
+  - scope: contracts:provide
+    reason: Provide documents.generate.v1 for workflows acceptance.
+provides:
+  - contract: %s
+    operations:
+      - name: generate
+        path: /contracts/generate
+      - name: list_templates
+        path: /contracts/list_templates
+      - name: run_status
+        path: /contracts/run_status
+help:
+  heading: Documents Generate Fixture
+  pages:
+    - id: overview
+      title: Documents Generate Fixture
+      keywords: [documents, generate, fixture]
+      covers: []
+      body: |
+        Acceptance-only provider of documents.generate.v1.
+`, docsFixtureID, docsGenerateContract)
+	return map[string][]byte{
+		modulekit.ManifestFile:        []byte(manifest),
+		"migrations/0001_fixture.sql": []byte("-- Acceptance fixture schema.\nCREATE TABLE fixture_marker (id TEXT PRIMARY KEY);\n"),
+	}
+}
+
+func docsFixtureHandler(fakeFileID, secret string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /contracts/generate", func(w http.ResponseWriter, r *http.Request) {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "unreadable", http.StatusBadRequest)
+			return
+		}
+		if err := modulekit.VerifyWebhookHeaders(secret, r.Header, raw, time.Now(), 300*time.Second); err != nil {
+			http.Error(w, "bad signature", http.StatusUnauthorized)
+			return
+		}
+		var env struct {
+			RequestID string `json:"request_id"`
+			Input     struct {
+				TemplateID string            `json:"template_id"`
+				MatterID   string            `json:"matter_id"`
+				Inputs     map[string]string `json:"inputs"`
+			} `json:"input"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil || len(env.RequestID) != 36 || env.Input.TemplateID == "" || env.Input.MatterID == "" || env.Input.Inputs == nil {
+			http.Error(w, "invalid contract envelope", http.StatusUnprocessableEntity)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"ok":true,"result":{"run_id":"run-fixture-1","files":[{"file_id":%q,"template_id":"tmpl-fixture","arrival_name":"Fixture.docx"}]}}`, fakeFileID)))
+	})
+	mux.HandleFunc("POST /contracts/list_templates", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"templates":[{"template_id":"tmpl-fixture","name":"Fixture","kind":"template","practice_area_ids":[],"needs_input":[]}]}}`))
+	})
+	mux.HandleFunc("POST /contracts/run_status", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(fmt.Sprintf(`{"ok":true,"result":{"state":"done","files":[{"file_id":%q,"template_id":"tmpl-fixture","arrival_name":"Fixture.docx"}],"error":null}}`, fakeFileID)))
+	})
+	mux.HandleFunc("POST /events", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("ok"))
+	})
+	return mux
+}
+
+func installedWithTransport(t *testing.T, transport http.RoundTripper) *kit {
+	t.Helper()
+	k := newKitWithTransport(t, transport)
+	k.Install(k.signed)
+	k.ApproveAll(workflows.ID)
+	return k
+}

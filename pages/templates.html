@@ -1,0 +1,99 @@
+{{define "templates"}}{{template "head" .}}
+{{$c := .Context}}{{$d := .Data}}
+<p class="actions"><a href="{{link $c "/templates/new"}}">New template</a></p>
+<form method="get" action="{{prefix}}/templates" class="filters">
+{{template "ctx" $c}}
+<select name="status" aria-label="Status">
+<option value=""{{if eq $d.Status ""}} selected{{end}}>Active</option>
+<option value="archived"{{if eq $d.Status "archived"}} selected{{end}}>Archived</option>
+<option value="any"{{if eq $d.Status "any"}} selected{{end}}>All</option>
+</select>
+<button>Filter</button>
+</form>
+{{if not $d.Templates}}<p>No templates.</p>{{else}}
+<table><thead><tr><th>Name</th><th>Status</th></tr></thead><tbody>
+{{range $d.Templates}}<tr><td><a href="{{link $c (print "/templates/" .ID)}}">{{.Name}}</a></td><td>{{.Status}}</td></tr>{{end}}
+</tbody></table>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "template_new"}}{{template "head" .}}
+{{$c := .Context}}{{$d := .Data}}
+<form method="post" action="{{prefix}}/api/templates">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/templates">
+<label>Name <input name="name" required></label>
+<label>Practice area <select name="practice_area_id"><option value="">Any</option>
+{{range $d.Areas}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+</select></label>
+<button>Save template</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "template"}}{{template "head" .}}
+{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}
+<p><span class="tag">{{$t.Status}}</span></p>
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
+<label>Name <input name="name" value="{{$t.Name}}" required></label>
+<label>Status <select name="status"><option value="active"{{if eq $t.Status "active"}} selected{{end}}>Active</option>
+<option value="archived"{{if eq $t.Status "archived"}} selected{{end}}>Archived</option></select></label>
+<button>Save</button>
+</form>
+
+<p class="actions"><form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/versions" class="inline">{{template "ctx" $c}}
+<input type="hidden" name="_return" value="/templates/{{$t.ID}}"><button>New version</button></form></p>
+
+<h2>Versions</h2>
+<ul>{{range $d.T.Versions}}<li>v{{.VersionNumber}} <small class="muted">{{date .CreatedAt}}</small>{{if and $t.CurrentVersionID (eq .ID $t.CurrentVersionID)}} <span class="tag">current</span>{{end}}</li>{{else}}<li>None</li>{{end}}</ul>
+
+<h2>Milestones</h2>
+{{if not $d.T.Milestones}}<p>None on the current version.</p>{{else}}
+<ul>{{range $d.T.Milestones}}<li>{{.Name}} <code>{{.Key}}</code></li>{{end}}</ul>{{end}}
+<details><summary>Add milestone</summary>
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/milestones">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
+<label>Key <input name="key" required pattern="[a-z][a-z0-9_]*"></label>
+<label>Name <input name="name" required></label>
+<label>Position <input name="position" type="number" value="0"></label>
+<button>Add</button>
+</form></details>
+
+<h2>Steps</h2>
+{{if not $d.T.Steps}}<p>None on the current version.</p>{{else}}
+<table><thead><tr><th>Title</th><th>Kind</th><th>From</th><th>Offset</th></tr></thead><tbody>
+{{range $d.T.Steps}}<tr><td>{{.Title}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
+</tbody></table>{{end}}
+<details><summary>Add step</summary>
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/steps">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
+<label>Kind <select name="kind">{{range $k := list "task" "deadline" "calendar_event" "document" "message"}}<option>{{$k}}</option>{{end}}</select></label>
+<label>Title <input name="title" required></label>
+<label>Milestone key <input name="milestone_key" required></label>
+<label>Offset days <input name="offset_days" type="number" value="0"></label>
+<label>Unit <select name="offset_unit"><option value="business">business</option><option value="calendar">calendar</option></select></label>
+<label>Assignee <select name="assignee_rule"><option value="responsible_attorney">Responsible attorney</option><option value="paralegal">Paralegal</option><option value="named_user">Named user</option></select></label>
+<label>Assignee user id <input name="assignee_user_id"></label>
+<label>Calendar kind <input name="calendar_kind"></label>
+<label>Document template id <input name="document_template_id"></label>
+<label>Message subject <input name="message_subject"></label>
+<label>Message body <textarea name="message_body"></textarea></label>
+<label><input type="checkbox" name="message_auto_send" value="true"> Auto-send message</label>
+<label>Position <input name="position" type="number" value="0"></label>
+<button>Add step</button>
+</form></details>
+
+<h2>Triggers</h2>
+{{if not $d.T.Triggers}}<p>None.</p>{{else}}
+<ul>{{range $d.T.Triggers}}<li>{{.EventAction}} → {{.Mode}}{{if not .Active}} <span class="tag">inactive</span>{{end}}</li>{{end}}</ul>{{end}}
+<details><summary>Add trigger</summary>
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/triggers">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
+<label>Event <input name="event_action" value="matter.created" required></label>
+<label>Practice area <select name="practice_area_id"><option value="">Any</option>
+{{range $d.Areas}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+</select></label>
+<label>Field path <input name="field_path"></label>
+<label>Field value <input name="field_value"></label>
+<label>Mode <select name="mode"><option value="apply_workflow">Apply workflow</option><option value="run_step">Run step</option></select></label>
+<button>Add trigger</button>
+</form></details>
+{{template "foot" .}}{{end}}

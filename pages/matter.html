@@ -1,0 +1,95 @@
+{{define "matter"}}{{template "head" .}}
+{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}
+<p class="actions"><a href="{{link $c "/matter/add-task" "matter_id" $m.ID}}">Add task</a></p>
+
+<details open><summary>Apply workflow</summary>
+<form method="post" action="{{prefix}}/api/matters/{{$m.ID}}/apply">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}">
+<label>Template <select name="template_id" required>
+<option value="">Choose…</option>
+{{range $d.Templates}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+</select></label>
+<button>Apply</button>
+</form></details>
+
+<h2>Applied workflows</h2>
+{{if not $d.Applications}}<p>None yet.</p>{{else}}
+<ul>{{range $d.Applications}}
+<li>{{if eq .ID $d.Selected}}<strong>{{.TemplateName}}</strong>{{else}}<a href="{{link $c "/matter" "matter_id" $m.ID "application_id" .ID}}">{{.TemplateName}}</a>{{end}}
+ <small class="muted">{{date .AppliedAt}}</small></li>
+{{end}}</ul>{{end}}
+
+{{if $d.Selected}}
+<h2>Milestones</h2>
+{{if not $d.Milestones}}<p>No milestones.</p>{{else}}
+<table><thead><tr><th>Name</th><th>Date</th><th></th></tr></thead><tbody>
+{{range $d.Milestones}}<tr>
+<td>{{.Name}} <code>{{.MilestoneKey}}</code></td>
+<td>{{with .OccursOn}}{{.}}{{else}}—{{end}}</td>
+<td><form method="post" action="{{prefix}}/api/applications/{{$d.Selected}}/milestones/{{.MilestoneKey}}/move" class="inline">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}&application_id={{$d.Selected}}">
+<input type="date" name="occurs_on" value="{{with .OccursOn}}{{.}}{{end}}" required>
+<button>Move</button></form></td>
+</tr>{{end}}
+</tbody></table>{{end}}
+
+<h2>Steps</h2>
+{{if hasHint $d.Steps}}<p class="error">Install the documents module</p>{{end}}
+{{if not $d.Steps}}<p>No steps.</p>{{else}}
+<table><thead><tr><th>Step</th><th>Kind</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
+{{range $d.Steps}}<tr>
+<td>{{.Title}}{{if or .InstallHint (eq .ErrorMessage "Install the documents module")}} <span class="error">Install the documents module</span>{{end}}</td>
+<td>{{.Kind}}</td>
+<td>{{with .DueOn}}{{.}}{{else}}—{{end}}</td>
+<td><span class="tag">{{.Status}}</span>{{if .ErrorMessage}} <small class="error">{{.ErrorMessage}}</small>{{end}}</td>
+<td>{{if eq .Status "failed"}}
+<form method="post" action="{{prefix}}/api/steps/{{.ID}}/retry" class="inline">{{template "ctx" $c}}
+<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}&application_id={{$d.Selected}}">
+<button>Retry</button></form>{{end}}</td>
+</tr>{{end}}
+</tbody></table>{{end}}
+{{end}}
+<h2>Messages</h2>
+{{range $d.Drafts}}
+<article><h3>{{.Subject}} <small>{{.Status}}</small></h3>
+<p>{{.Body}}</p>{{if .ErrorMessage}}<p class="error">{{.ErrorMessage}}</p>{{end}}
+{{if or (eq .Status "draft") (eq .Status "failed")}}
+<form method="post" action="{{prefix}}/api/message-drafts/{{.ID}}/send">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}">
+<button>Send</button></form>{{end}}</article>
+{{else}}<p>No messages.</p>{{end}}
+{{template "foot" .}}{{end}}
+
+{{define "add_task"}}{{template "head" .}}
+{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}
+<form method="post" action="{{prefix}}/api/tasks">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}">
+<input type="hidden" name="matter_id" value="{{$m.ID}}">
+<label>Title <input name="title" required></label>
+<label>Assignee <select name="assignee_user_id" required>
+{{range $d.Users}}{{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+</select></label>
+<label>Due <input type="date" name="due_on"></label>
+<button>Save task</button>
+</form>
+{{template "foot" .}}{{end}}
+
+{{define "quick"}}{{template "head" .}}
+{{$c := .Context}}{{$d := .Data}}
+{{if $d.MatterID}}
+<form method="post" action="{{prefix}}/api/tasks">
+{{template "ctx" $c}}<input type="hidden" name="_return" value="/tasks">
+<input type="hidden" name="matter_id" value="{{$d.MatterID}}">
+<label>Title <input name="title" required></label>
+<label>Assignee <select name="assignee_user_id" required>
+{{range $d.Users}}{{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+</select></label>
+<label>Due <input type="date" name="due_on"></label>
+<button>Save task</button>
+</form>
+{{else}}
+<form method="get" action="{{prefix}}/quick/task">{{template "ctx" $c}}
+<input type="search" name="q" value="{{$d.Q}}" placeholder="Find a matter" aria-label="Find a matter"><button>Find</button></form>
+{{range $d.Matters}}<p><a href="{{link $c "/quick/task" "matter_id" .ID}}">{{.Number}} {{.Name}}</a></p>{{else}}<p>No matters found.</p>{{end}}
+{{end}}
+{{template "foot" .}}{{end}}
