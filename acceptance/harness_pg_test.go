@@ -84,7 +84,13 @@ func newKitWithTransport(t *testing.T, transport http.RoundTripper, now ...func(
 			Core: m.CoreURL, Token: m.Token, WebhookSecret: m.WebhookSecret, DB: m.DB,
 			HTTP: &http.Client{Transport: transport}, SkewSeconds: 300, Log: log.New(k.logs, "", 0),
 		})
-		return k.server.Handler()
+		handler := k.server.Handler()
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodGet && r.URL.Path == "/api/openapi.json" {
+				w.Header().Set(modulekit.FrameSessionCSRFHeader, r.Header.Get(modulekit.FrameSessionCSRFHeader))
+			}
+			handler.ServeHTTP(w, r)
+		})
 	})
 	pub, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -211,6 +217,9 @@ func (k *kit) do(who, method, path, matter string, body any) coretest.Resp {
 
 func (k *kit) doTok(u *coretest.User, tok, method, path string, body any) coretest.Resp {
 	k.t.Helper()
+	if method != http.MethodGet && method != http.MethodHead && method != http.MethodOptions {
+		return u.Do(method, at(path, tok), body, "X-CSRF-Token", k.frameCSRF(u))
+	}
 	return u.Do(method, at(path, tok), body)
 }
 
@@ -380,4 +389,26 @@ func installedWithTransport(t *testing.T, transport http.RoundTripper) *kit {
 	k.Install(k.signed)
 	k.ApproveAll(workflows.ID)
 	return k
+}
+
+// frameCSRF reads the module-bound token delivered by the real core on a frame GET.
+// The test adapter above exposes that header on the OpenAPI response so even users
+// denied module pages can pass CSRF and reach the module's authorization checks.
+func (k *kit) frameCSRF(u *coretest.User) string {
+	k.t.Helper()
+	req, err := http.NewRequest(http.MethodGet, k.URL+"/m/"+workflows.ID+"/api/openapi.json", nil)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	res, err := u.HTTP.Do(req)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	_, _ = io.Copy(io.Discard, res.Body)
+	token := res.Header.Get(modulekit.FrameSessionCSRFHeader)
+	if res.StatusCode != http.StatusOK || token == "" {
+		k.t.Fatalf("frame GET: status %d, missing module CSRF token: %t", res.StatusCode, token == "")
+	}
+	return token
 }

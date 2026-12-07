@@ -18,7 +18,7 @@
 
 {{define "template_new"}}{{template "head" .}}
 {{$c := .Context}}{{$d := .Data}}
-<form method="post" action="{{prefix}}/api/templates">
+<form method="post" action="{{prefix}}/api/templates"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates">
 <label>Name <input name="name" required></label>
 <label>Practice area <select name="practice_area_id"><option value="">Any</option>
@@ -31,7 +31,7 @@
 {{define "template"}}{{template "head" .}}
 {{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}
 <p><span class="tag">{{$t.Status}}</span></p>
-<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}">
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
 <label>Name <input name="name" value="{{$t.Name}}" required></label>
 <label>Status <select name="status"><option value="active"{{if eq $t.Status "active"}} selected{{end}}>Active</option>
@@ -39,7 +39,7 @@
 <button>Save</button>
 </form>
 
-<p class="actions"><form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/versions" class="inline">{{template "ctx" $c}}
+<p class="actions"><form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/versions" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
 <input type="hidden" name="_return" value="/templates/{{$t.ID}}"><button>New version</button></form></p>
 
 <h2>Versions</h2>
@@ -49,7 +49,7 @@
 {{if not $d.T.Milestones}}<p>None on the current version.</p>{{else}}
 <ul>{{range $d.T.Milestones}}<li>{{.Name}} <code>{{.Key}}</code></li>{{end}}</ul>{{end}}
 <details><summary>Add milestone</summary>
-<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/milestones">
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/milestones"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
 <label>Key <input name="key" required pattern="[a-z][a-z0-9_]*"></label>
 <label>Name <input name="name" required></label>
@@ -63,7 +63,7 @@
 {{range $d.T.Steps}}<tr><td>{{.Title}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
 </tbody></table>{{end}}
 <details><summary>Add step</summary>
-<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/steps">
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/steps"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
 <label>Kind <select name="kind">{{range $k := list "task" "deadline" "calendar_event" "document" "message"}}<option>{{$k}}</option>{{end}}</select></label>
 <label>Title <input name="title" required></label>
@@ -85,7 +85,7 @@
 {{if not $d.T.Triggers}}<p>None.</p>{{else}}
 <ul>{{range $d.T.Triggers}}<li>{{.EventAction}} → {{.Mode}}{{if not .Active}} <span class="tag">inactive</span>{{end}}</li>{{end}}</ul>{{end}}
 <details><summary>Add trigger</summary>
-<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/triggers">
+<form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/triggers"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
 <label>Event <input name="event_action" value="matter.created" required></label>
 <label>Practice area <select name="practice_area_id"><option value="">Any</option>
