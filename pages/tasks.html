@@ -23,7 +23,7 @@
 <td>{{with .DueOn}}{{.}}{{else}}—{{end}}</td>
 <td><span class="tag">{{.Status}}</span></td>
 <td>{{if eq .Status "open"}}
-<form method="post" action="{{prefix}}/api/tasks/{{.ID}}" class="inline">{{template "ctx" $c}}
+<form method="post" action="{{prefix}}/api/tasks/{{.ID}}" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
 <input type="hidden" name="_return" value="/tasks?scope={{$d.Scope}}">
 <input type="hidden" name="status" value="done"><button>Done</button></form>
 {{end}}</td>

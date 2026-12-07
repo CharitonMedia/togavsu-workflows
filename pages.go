@@ -4,12 +4,14 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // Page handlers. Each page reads through the same calls as the JSON endpoints.
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request, v viewer, name, title string, m *coreMatter, data any) {
-	s.render(w, http.StatusOK, name, pageData{Title: title, Context: contextToken(r), Viewer: v, Matter: m,
+	s.render(w, http.StatusOK, name, pageData{Title: title, Context: contextToken(r), CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Viewer: v, Matter: m,
 		Data: data, Message: r.URL.Query().Get("message")})
 }
 
