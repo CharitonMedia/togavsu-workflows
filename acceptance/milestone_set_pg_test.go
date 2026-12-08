@@ -144,3 +144,30 @@ func TestSetsMilestoneKeyIsValidated(t *testing.T) {
 		t.Fatalf("bad sets_milestone_key: status %d, want 422", r.Code)
 	}
 }
+
+// Spec 12.6: the module writes task.created. A task added by hand is on the matter
+// timeline like one a workflow step adds, and task.done follows it.
+func TestManualTaskWritesTimelineEvents(t *testing.T) {
+	k := installed(t)
+	w := k.world()
+	task := k.createTask(coretest.Attorney, w.Matter, "Call Avery Sample", k.Attorney.ID, "")
+	k.patchTask(coretest.Attorney, w.Matter, task.ID, map[string]any{"status": "done"})
+	var page struct {
+		Data []struct {
+			Action   string `json:"action"`
+			RecordID string `json:"record_id"`
+		} `json:"data"`
+	}
+	if r := k.coreJSON(coretest.Admin, "/api/v1/events?limit=100&matter_id="+w.Matter, &page); r.Code != http.StatusOK {
+		t.Fatalf("timeline: %d %s", r.Code, r.Body)
+	}
+	seen := map[string]bool{}
+	for _, e := range page.Data {
+		if e.RecordID == task.ID {
+			seen[e.Action] = true
+		}
+	}
+	if !seen["task.created"] || !seen["task.done"] {
+		t.Fatalf("timeline events for the task: %v", seen)
+	}
+}

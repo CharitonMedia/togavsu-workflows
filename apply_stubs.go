@@ -155,9 +155,15 @@ func (s *Server) createTask(ctx context.Context, v viewer, in taskInput) (Task, 
 	if in.DueOn != nil && *in.DueOn != "" {
 		due = *in.DueOn
 	}
-	_, err := s.c.DB.ExecContext(ctx, `INSERT INTO firm_tasks (id, matter_id, title, assignee_user_id, due_on, status, created_at, updated_at, created_by) VALUES ($1,$2,$3,$4,$5,'open',$6,$6,$7)`,
-		t.ID, t.MatterID, t.Title, t.AssigneeUserID, due, now, v.UserID)
-	return t, err
+	if _, err := s.c.DB.ExecContext(ctx, `INSERT INTO firm_tasks (id, matter_id, title, assignee_user_id, due_on, status, created_at, updated_at, created_by) VALUES ($1,$2,$3,$4,$5,'open',$6,$6,$7)`,
+		t.ID, t.MatterID, t.Title, t.AssigneeUserID, due, now, v.UserID); err != nil {
+		return Task{}, err
+	}
+	// A task added by hand is on the matter timeline like one a workflow step adds.
+	if err := s.emit(ctx, v.Token, "task.created", "task", t.ID, t.MatterID, "Task created: "+t.Title); err != nil {
+		s.c.Log.Printf("workflows: emit task.created: %v", err)
+	}
+	return t, nil
 }
 
 func (s *Server) patchTaskStatus(ctx context.Context, v viewer, id, status string) (Task, error) {
