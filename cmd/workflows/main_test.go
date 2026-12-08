@@ -36,7 +36,7 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.ModuleID != workflows.ID || v.Version != workflows.Version || len(ms) != 4 {
+	if v.ModuleID != workflows.ID || v.Version != workflows.Version || len(ms) != 5 {
 		t.Fatalf("verified %s %s with %d migrations", v.ModuleID, v.Version, len(ms))
 	}
 	pkg, err := modulekit.ReadPackage(v.Package)

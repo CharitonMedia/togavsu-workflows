@@ -32,7 +32,7 @@ func TestPackageFiles(t *testing.T) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	want := "migrations/0001_schema.sql migrations/0002_views.sql migrations/0003_reliability.sql migrations/0004_reminder_failures.sql pending.yaml togavsu-module.yaml"
+	want := "migrations/0001_schema.sql migrations/0002_views.sql migrations/0003_reliability.sql migrations/0004_reminder_failures.sql migrations/0005_step_sets_milestone.sql pending.yaml togavsu-module.yaml"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("package files:\n%s\nwant\n%s", got, want)
 	}
@@ -46,16 +46,16 @@ func TestManifestShape(t *testing.T) {
 			t.Errorf("manifest lacks %q", want)
 		}
 	}
-	if n := strings.Count(m, "  - scope: "); n != 15 {
-		t.Errorf("%d scopes, want 15", n)
+	if n := strings.Count(m, "  - scope: "); n != 16 {
+		t.Errorf("%d scopes, want 16", n)
 	}
 	if !strings.Contains(m, "  - scope: firm:read\n") {
 		t.Error("firm:read permission missing")
 	}
-	if n := strings.Count(m, "required: false"); n != three {
-		t.Errorf("%d optional scopes, want 3", n)
+	if n := strings.Count(m, "required: false"); n != four {
+		t.Errorf("%d optional scopes, want 4", n)
 	}
-	for _, s := range []string{"contracts:call", "mail:send", "notes:write"} {
+	for _, s := range []string{"contracts:call", "mail:send", "notes:write", "doc_tender:read"} {
 		i := strings.Index(m, "scope: "+s)
 		if i < 0 || !strings.HasPrefix(strings.TrimSpace(m[i+len("scope: "+s):]), "required: false") {
 			t.Errorf("%s is not optional", s)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -149,7 +150,7 @@ func (s *Server) versionMilestones(ctx context.Context, versionID string) ([]Mil
 }
 
 func (s *Server) versionSteps(ctx context.Context, versionID string) ([]Step, error) {
-	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, version_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, COALESCE(message_to_role, 'client'), position FROM steps WHERE version_id = $1 ORDER BY position`, versionID)
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, version_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, COALESCE(message_to_role, 'client'), sets_milestone_key, position FROM steps WHERE version_id = $1 ORDER BY position`, versionID)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +159,7 @@ func (s *Server) versionSteps(ctx context.Context, versionID string) ([]Step, er
 	for rows.Next() {
 		var st Step
 		var auid, ck, dtid sql.NullString
-		if err := rows.Scan(&st.ID, &st.VersionID, &st.Kind, &st.Title, &st.MilestoneKey, &st.OffsetDays, &st.OffsetUnit, &st.AssigneeRule, &auid, &ck, &dtid, &st.MessageSubject, &st.MessageBody, &st.MessageAutoSend, &st.MessageToRole, &st.Position); err != nil {
+		if err := rows.Scan(&st.ID, &st.VersionID, &st.Kind, &st.Title, &st.MilestoneKey, &st.OffsetDays, &st.OffsetUnit, &st.AssigneeRule, &auid, &ck, &dtid, &st.MessageSubject, &st.MessageBody, &st.MessageAutoSend, &st.MessageToRole, &st.SetsMilestoneKey, &st.Position); err != nil {
 			return nil, err
 		}
 		st.AssigneeUserID = strPtr(auid)
@@ -302,10 +303,10 @@ func (s *Server) cloneTemplateVersion(ctx context.Context, tx *sql.Tx, v viewer,
 		if toRole == "" {
 			toRole = "client"
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO steps (id, version_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, message_to_role, position)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO steps (id, version_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, message_to_role, position, sets_milestone_key)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
 			newID(), vid, st.Kind, st.Title, st.MilestoneKey, st.OffsetDays, st.OffsetUnit, st.AssigneeRule,
-			nullStr(st.AssigneeUserID), nullStr(st.CalendarKind), nullStr(st.DocumentTemplateID), st.MessageSubject, st.MessageBody, st.MessageAutoSend, toRole, st.Position); err != nil {
+			nullStr(st.AssigneeUserID), nullStr(st.CalendarKind), nullStr(st.DocumentTemplateID), st.MessageSubject, st.MessageBody, st.MessageAutoSend, toRole, st.Position, st.SetsMilestoneKey); err != nil {
 			return TemplateVersion{}, err
 		}
 	}
@@ -391,6 +392,7 @@ type stepInput struct {
 	MessageBody        *string `json:"message_body"`
 	MessageAutoSend    *bool   `json:"message_auto_send"`
 	MessageToRole      *string `json:"message_to_role"`
+	SetsMilestoneKey   *string `json:"sets_milestone_key"`
 	Position           *int    `json:"position"`
 }
 
@@ -475,6 +477,12 @@ func (s *Server) updateStep(ctx context.Context, v viewer, templateID, stepID st
 	if in.Position != nil {
 		found.Position = *in.Position
 	}
+	if in.SetsMilestoneKey != nil {
+		found.SetsMilestoneKey = strings.TrimSpace(*in.SetsMilestoneKey)
+	}
+	if !validSetsMilestone(found.SetsMilestoneKey) {
+		return Step{}, unprocessable(setsMilestoneRule, nil)
+	}
 	toRole := found.MessageToRole
 	if toRole == "" {
 		toRole = "client"
@@ -484,10 +492,10 @@ func (s *Server) updateStep(ctx context.Context, v viewer, templateID, stepID st
 	}
 	_, err = s.c.DB.ExecContext(ctx, `UPDATE steps SET kind = $2, title = $3, milestone_key = $4, offset_days = $5, offset_unit = $6,
 assignee_rule = $7, assignee_user_id = $8, calendar_kind = $9, document_template_id = $10, message_subject = $11,
-message_body = $12, message_auto_send = $13, message_to_role = $14, position = $15 WHERE id = $1 AND version_id = $16`,
+message_body = $12, message_auto_send = $13, message_to_role = $14, position = $15, sets_milestone_key = $17 WHERE id = $1 AND version_id = $16`,
 		found.ID, found.Kind, found.Title, found.MilestoneKey, found.OffsetDays, found.OffsetUnit, found.AssigneeRule,
 		nullStr(found.AssigneeUserID), nullStr(found.CalendarKind), nullStr(found.DocumentTemplateID), found.MessageSubject,
-		found.MessageBody, found.MessageAutoSend, toRole, found.Position, vid)
+		found.MessageBody, found.MessageAutoSend, toRole, found.Position, vid, found.SetsMilestoneKey)
 	return found, err
 }
 
@@ -546,17 +554,24 @@ func (s *Server) addStep(ctx context.Context, v viewer, templateID string, in st
 	if !validMessageRole(toRole) {
 		return Step{}, unprocessable("message_to_role must be client, opposing party or other", nil)
 	}
+	sets := ""
+	if in.SetsMilestoneKey != nil {
+		sets = strings.TrimSpace(*in.SetsMilestoneKey)
+	}
+	if !validSetsMilestone(sets) {
+		return Step{}, unprocessable(setsMilestoneRule, nil)
+	}
 	st := Step{
 		ID: newID(), VersionID: vid, Kind: kind, Title: title,
 		MilestoneKey: milestone, OffsetDays: offset, OffsetUnit: unit,
 		AssigneeRule: rule, AssigneeUserID: in.AssigneeUserID, CalendarKind: in.CalendarKind,
 		DocumentTemplateID: in.DocumentTemplateID, MessageSubject: subj, MessageBody: body,
-		MessageAutoSend: auto, MessageToRole: toRole, Position: pos,
+		MessageAutoSend: auto, MessageToRole: toRole, SetsMilestoneKey: sets, Position: pos,
 	}
-	_, err = s.c.DB.ExecContext(ctx, `INSERT INTO steps (id, version_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, message_to_role, position)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+	_, err = s.c.DB.ExecContext(ctx, `INSERT INTO steps (id, version_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, message_to_role, position, sets_milestone_key)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
 		st.ID, st.VersionID, st.Kind, st.Title, st.MilestoneKey, st.OffsetDays, st.OffsetUnit, st.AssigneeRule,
-		nullStr(st.AssigneeUserID), nullStr(st.CalendarKind), nullStr(st.DocumentTemplateID), st.MessageSubject, st.MessageBody, st.MessageAutoSend, st.MessageToRole, st.Position)
+		nullStr(st.AssigneeUserID), nullStr(st.CalendarKind), nullStr(st.DocumentTemplateID), st.MessageSubject, st.MessageBody, st.MessageAutoSend, st.MessageToRole, st.Position, st.SetsMilestoneKey)
 	return st, err
 }
 
@@ -571,14 +586,39 @@ type triggerInput struct {
 }
 
 func (s *Server) addTrigger(ctx context.Context, templateID string, in triggerInput) (Trigger, error) {
-	if _, err := s.templateView(ctx, templateID); err != nil {
+	view, err := s.templateView(ctx, templateID)
+	if err != nil {
 		return Trigger{}, err
 	}
-	if strings.TrimSpace(in.EventAction) == "" {
+	in.EventAction = strings.TrimSpace(in.EventAction)
+	if in.EventAction == "" {
 		return Trigger{}, unprocessable("event_action is required", nil)
+	}
+	if !knownTriggerEvent(in.EventAction) {
+		// A trigger on an event the module never hears would never fire.
+		var names []string
+		for _, e := range triggerEvents {
+			names = append(names, e.Action)
+		}
+		return Trigger{}, unprocessable("event_action must be one of "+strings.Join(names, ", "), nil)
 	}
 	if in.Mode == "" {
 		in.Mode = "apply_workflow"
+	}
+	switch in.Mode {
+	case "apply_workflow":
+		in.StepID = nil
+	case "run_step":
+		// The step must be on the current version, which is what the trigger runs.
+		found := false
+		for _, st := range view.Steps {
+			found = found || (in.StepID != nil && st.ID == *in.StepID)
+		}
+		if !found {
+			return Trigger{}, unprocessable("a run_step trigger needs step_id, a step on the current template version", nil)
+		}
+	default:
+		return Trigger{}, unprocessable("mode must be apply_workflow or run_step", nil)
 	}
 	now := s.now()
 	tr := Trigger{ID: newID(), TemplateID: templateID, EventAction: in.EventAction, PracticeAreaID: in.PracticeAreaID,
@@ -586,10 +626,21 @@ func (s *Server) addTrigger(ctx context.Context, templateID string, in triggerIn
 	if in.Active != nil {
 		tr.Active = *in.Active
 	}
-	_, err := s.c.DB.ExecContext(ctx, `INSERT INTO triggers (id, template_id, event_action, practice_area_id, field_path, field_value, mode, step_id, active, created_at)
+	_, err = s.c.DB.ExecContext(ctx, `INSERT INTO triggers (id, template_id, event_action, practice_area_id, field_path, field_value, mode, step_id, active, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		tr.ID, tr.TemplateID, tr.EventAction, nullStr(tr.PracticeAreaID), tr.FieldPath, tr.FieldValue, tr.Mode, nullStr(tr.StepID), tr.Active, now)
 	return tr, err
+}
+
+// milestoneKeyPattern is the milestones.key rule from the schema.
+var milestoneKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+const setsMilestoneRule = "sets_milestone_key must be empty or a milestone key (lowercase letters, digits and underscores)"
+
+// validSetsMilestone reports whether key may name the milestone a step sets when it
+// completes. Empty means none.
+func validSetsMilestone(key string) bool {
+	return key == "" || milestoneKeyPattern.MatchString(key)
 }
 
 func validMessageRole(role string) bool {

@@ -50,6 +50,35 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"handled": handled})
 }
 
+// triggerEvent is one core or module event a trigger may listen for.
+type triggerEvent struct {
+	Action, Label string
+}
+
+// triggerEvents are the events a trigger may name (spec 12.4). Each one is in the
+// manifest's events list. A file categorized by Doc Tender is doc_tender.published:
+// the core emits it on the file, with the file's matter, when Doc Tender publishes the
+// file's category. doc_tender.category_updated is an admin edit of a category
+// definition with no matter, so no workflow can apply from it.
+var triggerEvents = []triggerEvent{
+	{"matter.created", "Matter created"},
+	{"matter.updated", "Matter updated"},
+	{"matter.closed", "Matter closed"},
+	{"deadline.updated", "Deadline marked done"},
+	{"calendar_event.created", "Calendar event created"},
+	{"doc_tender.published", "File categorized by Doc Tender"},
+	{"intake.questionnaire_submitted", "Intake questionnaire submitted"},
+}
+
+func knownTriggerEvent(action string) bool {
+	for _, e := range triggerEvents {
+		if e.Action == action {
+			return true
+		}
+	}
+	return false
+}
+
 // EventAttemptLimit bounds redelivery of unresolved events. After this many failures
 // staff can see the failed run; no trigger or completion is inferred from missing data.
 const EventAttemptLimit = three
@@ -150,7 +179,7 @@ func (s *Server) runEventTriggers(ctx context.Context, eventID, action, recordID
 		return s.runDeadlineUpdatedTriggers(ctx, eventID, recordID, matterID)
 	case "calendar_event.created":
 		return s.runCalendarCreatedTriggers(ctx, eventID, recordID, matterID)
-	case "doc_tender.category_updated":
+	case "doc_tender.category_updated", "doc_tender.published":
 		return s.runSimpleTriggers(ctx, eventID, action, recordID, matterID)
 	case "intake.questionnaire_submitted":
 		return s.runSimpleTriggers(ctx, eventID, action, recordID, matterID)
@@ -247,13 +276,30 @@ func (s *Server) runSimpleTriggers(ctx context.Context, eventID, action, recordI
 	return s.dispatchTriggers(ctx, eventID, action, matterID, matter, "", "", fields)
 }
 
+// matterFieldMap is what a matter trigger's field_path may name: the matter's own
+// fields, and custom.<key> for each custom field value (a string as written, any other
+// JSON value as its JSON text, such as true or 3).
 func matterFieldMap(m coreMatter) map[string]string {
 	out := map[string]string{
 		"status": m.Status, "practice_area_id": m.PracticeAreaID, "name": m.Name, "number": m.Number,
-		"opened_on": m.OpenedOn,
+		"opened_on": m.OpenedOn, "stage": m.Stage, "court": m.Court, "case_number": m.CaseNumber,
+		"client_position": m.ClientPosition, "billing_type": m.BillingType,
 	}
 	if m.ResponsibleAttorneyUserID != nil {
 		out["responsible_attorney_user_id"] = *m.ResponsibleAttorneyUserID
+	}
+	if m.CountyID != nil {
+		out["county_id"] = *m.CountyID
+	}
+	if m.ClosedOn != nil {
+		out["closed_on"] = *m.ClosedOn
+	}
+	for _, f := range m.CustomFields {
+		var text string
+		if err := json.Unmarshal(f.Value, &text); err != nil {
+			text = string(f.Value)
+		}
+		out["custom."+f.Key] = text
 	}
 	return out
 }
@@ -284,6 +330,14 @@ WHERE active = true AND event_action = $1`, action)
 	var firstErr error
 	for _, t := range list {
 		tid := t.ID
+		if matterID == "" {
+			// Every trigger mode works on a matter. An event with none (a file outside
+			// any matter, a category edit) is logged as skipped, never as a failure.
+			if err := s.insertRun(ctx, &tid, eventID, action, nil, nil, "skipped", nil); err != nil && firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
 		if t.Practice.Valid && t.Practice.String != "" && (matter.ID == "" || t.Practice.String != matter.PracticeAreaID) {
 			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
 				firstErr = err
@@ -403,7 +457,8 @@ func strPtrOrNil(s string) *string {
 // matter. A missing record is unresolved, including every walled matter.
 func (s *Server) syncDeadlineDone(ctx context.Context, deadlineID, matterID string) error {
 	var needed bool
-	if err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM applied_steps WHERE deadline_id=$1 AND status='open')`, deadlineID).Scan(&needed); err != nil || !needed {
+	if err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM applied_steps WHERE deadline_id=$1 AND (status='open'
+OR (status='done' AND sets_milestone_key<>'' AND milestone_set_on IS NULL)))`, deadlineID).Scan(&needed); err != nil || !needed {
 		return err
 	}
 	d, err := s.getDeadline(ctx, "", deadlineID)
@@ -424,24 +479,35 @@ WHERE deadline_id = $1 AND status = 'open'`, deadlineID, now)
 		return err
 	}
 	n, _ := res.RowsAffected()
-	if n == int64(zero) {
-		return nil
-	}
-	rows, err := s.c.DB.QueryContext(ctx, `SELECT id FROM applied_steps WHERE deadline_id = $1`, deadlineID)
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id FROM applied_steps WHERE deadline_id = $1 AND status = 'done'`, deadlineID)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	var steps []string
 	for rows.Next() {
 		var stepID string
 		if err := rows.Scan(&stepID); err != nil {
+			rows.Close()
 			return err
 		}
-		if err := s.emit(ctx, "", "workflow.step_done", "applied_step", stepID, matterID, "Deadline step done"); err != nil {
-			s.c.Log.Printf("workflows: emit workflow.step_done: %v", err)
-		}
+		steps = append(steps, stepID)
 	}
-	return rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var all error
+	for _, stepID := range steps {
+		if n > int64(zero) {
+			if err := s.emit(ctx, "", "workflow.step_done", "applied_step", stepID, matterID, "Deadline step done"); err != nil {
+				s.c.Log.Printf("workflows: emit workflow.step_done: %v", err)
+			}
+		}
+		// A failed milestone move leaves the event unresolved, and the redelivery
+		// sets it then.
+		all = errors.Join(all, s.setStepMilestone(ctx, "", stepID))
+	}
+	return all
 }
 
 func (s *Server) insertRun(ctx context.Context, triggerID *string, eventID, action string, matterID, applicationID *string, result string, runErr error) error {

@@ -47,6 +47,9 @@ permissions:
   - scope: notes:write
     required: false
     reason: Leave a matter note when a workflow step records one.
+  - scope: doc_tender:read
+    required: false
+    reason: Hear Doc Tender events, such as a file categorized, that fire triggers.
 consumes:
   - contract: documents.generate.v1
 widgets:
@@ -124,6 +127,11 @@ help:
         Applying takes the current version; later edits never change a matter it was
         already applied to. Message steps draft for a person by default; mark one
         auto-send when the firm wants the module to send through core mail.
+
+        A step can set a milestone when it is done: the milestone takes that day, and
+        the open steps on it move. A trigger fires on a matter created, updated or
+        closed, a deadline marked done, a calendar event created, a file categorized
+        by Doc Tender, or an intake questionnaire submitted.
     - id: tasks
       title: Tasks
       keywords: [task, due, widget]
@@ -147,6 +155,7 @@ events:
   - deadline.updated
   - calendar_event.created
   - doc_tender.category_updated
+  - doc_tender.published
   - intake.questionnaire_submitted
 emits:
   - workflow.applied

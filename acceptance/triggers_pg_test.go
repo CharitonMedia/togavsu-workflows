@@ -41,6 +41,34 @@ func TestTriggerMatterUpdatedFieldValue(t *testing.T) {
 	}
 }
 
+// A matter.updated trigger can name other matter fields, such as its court, not only
+// its status.
+func TestTriggerMatterUpdatedCourt(t *testing.T) {
+	k := installed(t)
+	k.needs("CORE-30")
+	w := k.world()
+	tm := k.createTemplate(coretest.Admin, "Trial prep")
+	k.addMilestone(coretest.Admin, tm.ID, "matter_opened", "Matter opened", 0)
+	k.addStep(coretest.Admin, tm.ID, map[string]any{
+		"kind": "task", "title": "Prepare trial notebook", "milestone_key": "matter_opened",
+		"offset_days": 0, "offset_unit": "calendar", "assignee_rule": "responsible_attorney",
+		"position": 0,
+	})
+	k.addTrigger(coretest.Admin, tm.ID, map[string]any{
+		"event_action": "matter.updated", "field_path": "court", "field_value": "Testcounty Circuit Court",
+		"mode": "apply_workflow", "active": true,
+	})
+	for i, court := range []string{"Testcounty Associate Circuit Court", "Testcounty Circuit Court"} {
+		k.Attorney.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+w.Matter, map[string]any{"court": court})
+		if st := k.postEvent(eventPayload(fmt.Sprintf("court-%d", i), "matter.updated", w.Matter, w.Matter)); st != http.StatusOK {
+			t.Fatalf("%s status %d", court, st)
+		}
+		if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id = $1 AND trigger_id IS NOT NULL`, w.Matter); n != i {
+			t.Fatalf("court %s: %d applications, want %d", court, n, i)
+		}
+	}
+}
+
 func TestTriggerDeadlineUpdatedDone(t *testing.T) {
 	k := installed(t)
 	k.needs("CORE-30")
@@ -147,7 +175,9 @@ func TestTriggerDocTenderAndIntake(t *testing.T) {
 	k.needs("CORE-30")
 	w := k.world()
 
-	for _, action := range []string{"doc_tender.category_updated", "intake.questionnaire_submitted"} {
+	// A file categorized by Doc Tender is doc_tender.published on the file, with its
+	// matter. An intake questionnaire submitted is the intake module's event.
+	for _, action := range []string{"doc_tender.published", "intake.questionnaire_submitted"} {
 		tm := k.createTemplate(coretest.Admin, "Trig "+action)
 		k.addMilestone(coretest.Admin, tm.ID, "matter_opened", "Matter opened", 0)
 		k.addStep(coretest.Admin, tm.ID, map[string]any{
@@ -160,15 +190,55 @@ func TestTriggerDocTenderAndIntake(t *testing.T) {
 		})
 		eventID := fmt.Sprintf("evt-%s-%d", action, time.Now().UnixNano())
 		payload, _ := json.Marshal(map[string]any{
-			"id": eventID, "action": action, "record_type": "record",
+			"id": eventID, "action": action, "record_type": "file",
 			"record_id": "rec-1", "matter_id": w.Matter,
 		})
 		if st := k.postEvent(string(payload)); st != http.StatusOK {
 			t.Fatalf("%s status %d", action, st)
 		}
 	}
-	if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id = $1 AND trigger_id IS NOT NULL`, w.Matter); n < 2 {
-		t.Fatalf("doc_tender/intake triggers applied %d, want >= 2", n)
+	if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id = $1 AND trigger_id IS NOT NULL`, w.Matter); n != 2 {
+		t.Fatalf("doc_tender/intake triggers applied %d, want 2", n)
+	}
+
+	// A file outside any matter has nothing to apply to: the run is skipped and the
+	// event is handled, never left failing toward the attempt cap.
+	noMatter := eventPayload("published-no-matter", "doc_tender.published", "file-without-matter", "")
+	if st := k.postEvent(noMatter); st != http.StatusOK {
+		t.Fatalf("doc_tender.published without a matter status %d", st)
+	}
+	if n := k.moduleCount(`SELECT count(*) FROM received_events WHERE event_id='published-no-matter' AND status='handled'`); n != 1 {
+		t.Fatal("doc_tender.published without a matter was not handled")
+	}
+	if n := k.moduleCount(`SELECT count(*) FROM runs WHERE event_id='published-no-matter' AND result='skipped'`); n != 1 {
+		t.Fatalf("%d skipped runs for doc_tender.published without a matter, want 1", n)
+	}
+	if n := k.moduleCount(`SELECT count(*) FROM applications WHERE trigger_id IS NOT NULL`); n != 2 {
+		t.Fatalf("%d triggered applications after a matterless event, want 2", n)
+	}
+}
+
+func TestTriggerRefusesEventsItNeverHears(t *testing.T) {
+	k := installed(t)
+	tm := k.createTemplate(coretest.Admin, "Never fires")
+	// doc_tender.category_updated is an admin edit of a category, with no matter;
+	// calendar.* is never delivered to a module; a typo is never emitted.
+	for _, action := range []string{"doc_tender.category_updated", "calendar.synced", "matter.creatd"} {
+		r := k.do(coretest.Admin, "POST", "/api/templates/"+tm.ID+"/triggers", "", map[string]any{
+			"event_action": action, "mode": "apply_workflow", "active": true,
+		})
+		if r.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("trigger on %s: status %d, want 422", action, r.Code)
+		}
+	}
+	r := k.do(coretest.Admin, "POST", "/api/templates/"+tm.ID+"/triggers", "", map[string]any{
+		"event_action": "matter.created", "mode": "run_step", "active": true,
+	})
+	if r.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("run_step trigger without a step: status %d, want 422", r.Code)
+	}
+	if n := k.moduleCount(`SELECT count(*) FROM triggers WHERE template_id=$1`, tm.ID); n != 0 {
+		t.Fatalf("%d refused triggers were saved", n)
 	}
 }
 

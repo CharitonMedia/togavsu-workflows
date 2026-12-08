@@ -1,6 +1,9 @@
 package workflows
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Domain rows mirror mod_workflows. Handlers and pages share these shapes.
 
@@ -47,6 +50,7 @@ type Step struct {
 	MessageBody        string  `json:"message_body"`
 	MessageAutoSend    bool    `json:"message_auto_send"`
 	MessageToRole      string  `json:"message_to_role,omitempty"`
+	SetsMilestoneKey   string  `json:"sets_milestone_key"`
 	Position           int     `json:"position"`
 }
 
@@ -108,6 +112,7 @@ type AppliedStep struct {
 	MessageBody        string  `json:"message_body"`
 	MessageAutoSend    bool    `json:"message_auto_send"`
 	MessageToRole      string  `json:"message_to_role,omitempty"`
+	SetsMilestoneKey   string  `json:"sets_milestone_key"`
 	Status             string  `json:"status"`
 	DueOn              *string `json:"due_on,omitempty"`
 	TaskID             *string `json:"task_id,omitempty"`
@@ -184,6 +189,17 @@ type coreMatter struct {
 	OpenedOn                  string   `json:"opened_on"`
 	ResponsibleAttorneyUserID *string  `json:"responsible_attorney_user_id"`
 	AssignedStaffUserIDs      []string `json:"assigned_staff_user_ids"`
+	Stage                     string   `json:"stage"`
+	Court                     string   `json:"court"`
+	CountyID                  *string  `json:"county_id"`
+	CaseNumber                string   `json:"case_number"`
+	ClientPosition            string   `json:"client_position"`
+	BillingType               string   `json:"billing_type"`
+	ClosedOn                  *string  `json:"closed_on"`
+	CustomFields              []struct {
+		Key   string          `json:"key"`
+		Value json.RawMessage `json:"value"`
+	} `json:"custom_fields"`
 }
 
 type dirUser struct {

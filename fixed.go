@@ -10,6 +10,7 @@ const (
 	one
 	two
 	three
+	four
 )
 
 const (

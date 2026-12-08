@@ -142,11 +142,11 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO applied_steps (
   id, application_id, template_step_id, kind, title, milestone_key, offset_days, offset_unit,
   assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body,
-  message_auto_send, message_to_role, status, due_on, position, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'open',$17,$18,$19)`,
+  message_auto_send, message_to_role, status, due_on, position, updated_at, sets_milestone_key
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'open',$17,$18,$19,$20)`,
 			asID, appID, st.ID, st.Kind, st.Title, st.MilestoneKey, st.OffsetDays, st.OffsetUnit,
 			st.AssigneeRule, nullStr(st.AssigneeUserID), nullStr(st.CalendarKind), nullStr(st.DocumentTemplateID),
-			st.MessageSubject, st.MessageBody, st.MessageAutoSend, toRole, due, st.Position, now); err != nil {
+			st.MessageSubject, st.MessageBody, st.MessageAutoSend, toRole, due, st.Position, now, st.SetsMilestoneKey); err != nil {
 			return Application{}, err
 		}
 		pendingSteps = append(pendingSteps, pending{appliedID: asID, step: st, due: dueT})
@@ -169,6 +169,12 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 		}
 	}
 
+	if err := s.setApplicationMilestones(ctx, tok, appID); err != nil {
+		s.c.Log.Printf("workflows: set milestones of %s: %v", appID, err)
+		if tok == "" {
+			unresolved = errors.Join(unresolved, err)
+		}
+	}
 	if err := s.emit(ctx, tok, "workflow.applied", "workflow_application", appID, matterID, "Workflow applied"); err != nil {
 		s.c.Log.Printf("workflows: emit workflow.applied: %v", err)
 	}
@@ -426,8 +432,77 @@ func (s *Server) moveMilestone(ctx context.Context, v viewer, applicationID, key
 	if err != nil {
 		return err
 	}
+	return s.moveMilestoneAs(ctx, v.Token, applicationID, key, day)
+}
+
+// setStepMilestone sets the milestone a done step names (sets_milestone_key) to the
+// firm's today and moves the open steps on it, as a person moving it would (spec 12.4:
+// a milestone's date is set by hand or by a step completing). tok is the viewer's
+// context token, or empty for a background run. It runs once per step: a retried
+// delivery after a failed core write sets it then, and a milestone the applied
+// version does not have is nothing to set.
+func (s *Server) setStepMilestone(ctx context.Context, tok, stepID string) error {
+	var appID, key string
+	err := s.c.DB.QueryRowContext(ctx, `SELECT application_id, sets_milestone_key FROM applied_steps
+WHERE id=$1 AND status='done' AND sets_milestone_key<>'' AND milestone_set_on IS NULL`, stepID).Scan(&appID, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	loc, err := s.firmLocation(ctx)
+	if err != nil {
+		return err
+	}
+	now := s.now().In(loc)
+	today := time.Date(now.Year(), now.Month(), now.Day(), zero, zero, zero, zero, time.UTC)
+	var exists bool
+	if err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM matter_milestones WHERE application_id=$1 AND milestone_key=$2)`, appID, key).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		if err := s.moveMilestoneAs(ctx, tok, appID, key, today); err != nil {
+			return err
+		}
+	}
+	_, err = s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET milestone_set_on=$2 WHERE id=$1`, stepID, today.Format(time.DateOnly))
+	return err
+}
+
+// setApplicationMilestones sets the milestones of every done step of an application
+// that has not set its own yet (a message step auto-sent while applying).
+func (s *Server) setApplicationMilestones(ctx context.Context, tok, appID string) error {
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id FROM applied_steps WHERE application_id=$1 AND status='done'
+AND sets_milestone_key<>'' AND milestone_set_on IS NULL ORDER BY position, id`, appID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var all error
+	for _, id := range ids {
+		all = errors.Join(all, s.setStepMilestone(ctx, tok, id))
+	}
+	return all
+}
+
+// moveMilestoneAs sets a matter milestone's date and moves the open steps on it, with
+// the viewer's context token or, when tok is empty, as the module's service principal.
+func (s *Server) moveMilestoneAs(ctx context.Context, tok, applicationID, key string, day time.Time) error {
 	var matterID string
-	err = s.c.DB.QueryRowContext(ctx, `SELECT matter_id FROM applications WHERE id = $1`, applicationID).Scan(&matterID)
+	err := s.c.DB.QueryRowContext(ctx, `SELECT matter_id FROM applications WHERE id = $1`, applicationID).Scan(&matterID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return notFound()
 	}
@@ -435,7 +510,7 @@ func (s *Server) moveMilestone(ctx context.Context, v viewer, applicationID, key
 		return err
 	}
 	// Wall check first, before any local write; refuse with the core's refusal.
-	if _, err := s.getMatter(ctx, v.Token, matterID); err != nil {
+	if _, err := s.getMatter(ctx, tok, matterID); err != nil {
 		return err
 	}
 	cal, err := s.dayCal(ctx)
@@ -474,7 +549,6 @@ FROM applied_steps WHERE application_id = $1 AND milestone_key = $2`, applicatio
 		return err
 	}
 
-	tok := v.Token
 	now := s.now()
 	for _, r := range list {
 		if r.Status != "open" {
@@ -540,7 +614,7 @@ func (s *Server) retryStep(ctx context.Context, v viewer, stepID string) (Applie
 		OffsetDays: st.OffsetDays, OffsetUnit: st.OffsetUnit, AssigneeRule: st.AssigneeRule,
 		AssigneeUserID: st.AssigneeUserID, CalendarKind: st.CalendarKind, DocumentTemplateID: st.DocumentTemplateID,
 		MessageSubject: st.MessageSubject, MessageBody: st.MessageBody, MessageAutoSend: st.MessageAutoSend,
-		MessageToRole: st.MessageToRole, Position: st.Position,
+		MessageToRole: st.MessageToRole, SetsMilestoneKey: st.SetsMilestoneKey, Position: st.Position,
 	}
 	if _, err := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'open', error_message = '', updated_at = $2 WHERE id = $1`, stepID, s.now()); err != nil {
 		return AppliedStep{}, err
@@ -632,11 +706,11 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO applied_steps (
   id, application_id, template_step_id, kind, title, milestone_key, offset_days, offset_unit,
   assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body,
-  message_auto_send, message_to_role, status, due_on, position, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'open',$17,$18,$19)`,
+  message_auto_send, message_to_role, status, due_on, position, updated_at, sets_milestone_key
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'open',$17,$18,$19,$20)`,
 		asID, appID, st.ID, st.Kind, st.Title, st.MilestoneKey, st.OffsetDays, st.OffsetUnit,
 		st.AssigneeRule, nullStr(st.AssigneeUserID), nullStr(st.CalendarKind), nullStr(st.DocumentTemplateID),
-		st.MessageSubject, st.MessageBody, st.MessageAutoSend, toRole, due, st.Position, now); err != nil {
+		st.MessageSubject, st.MessageBody, st.MessageAutoSend, toRole, due, st.Position, now, st.SetsMilestoneKey); err != nil {
 		return Application{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -647,6 +721,9 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 			asID, truncateErr(err), s.now()); uerr != nil {
 			s.c.Log.Printf("workflows: run_step mark failed: %v", uerr)
 		}
+		return Application{}, err
+	}
+	if err := s.setApplicationMilestones(ctx, "", appID); err != nil {
 		return Application{}, err
 	}
 	return Application{

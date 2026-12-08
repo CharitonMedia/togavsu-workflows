@@ -148,7 +148,7 @@ func (s *Server) templatePage(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "template", view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas)})
+	s.page(w, r, v, "template", view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas), "Events": triggerEvents})
 }
 
 func (s *Server) quickTaskPage(w http.ResponseWriter, r *http.Request, v viewer) {

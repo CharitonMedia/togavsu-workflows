@@ -54,7 +54,7 @@ func (s *Server) listAppliedSteps(ctx context.Context, applicationID string) ([]
 	if s.c.DB == nil {
 		return nil, nil
 	}
-	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, application_id, template_step_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, COALESCE(message_to_role, 'client'), status, due_on, task_id, deadline_id, calendar_event_id, document_file_id, message_draft_id, error_message, position, updated_at
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, application_id, template_step_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, COALESCE(message_to_role, 'client'), sets_milestone_key, status, due_on, task_id, deadline_id, calendar_event_id, document_file_id, message_draft_id, error_message, position, updated_at
 		FROM applied_steps WHERE application_id = $1 ORDER BY position`, applicationID)
 	if err != nil {
 		return nil, err
@@ -67,7 +67,7 @@ func (s *Server) listAppliedSteps(ctx context.Context, applicationID string) ([]
 		var task, dl, cal, doc, msg sql.NullString
 		var dueT sql.NullTime
 		var updated time.Time
-		if err := rows.Scan(&st.ID, &st.ApplicationID, &st.TemplateStepID, &st.Kind, &st.Title, &st.MilestoneKey, &st.OffsetDays, &st.OffsetUnit, &st.AssigneeRule, &auid, &ck, &dtid, &st.MessageSubject, &st.MessageBody, &st.MessageAutoSend, &st.MessageToRole, &st.Status, &dueT, &task, &dl, &cal, &doc, &msg, &st.ErrorMessage, &st.Position, &updated); err != nil {
+		if err := rows.Scan(&st.ID, &st.ApplicationID, &st.TemplateStepID, &st.Kind, &st.Title, &st.MilestoneKey, &st.OffsetDays, &st.OffsetUnit, &st.AssigneeRule, &auid, &ck, &dtid, &st.MessageSubject, &st.MessageBody, &st.MessageAutoSend, &st.MessageToRole, &st.SetsMilestoneKey, &st.Status, &dueT, &task, &dl, &cal, &doc, &msg, &st.ErrorMessage, &st.Position, &updated); err != nil {
 			return nil, err
 		}
 		st.AssigneeUserID = strPtr(auid)
@@ -155,9 +155,15 @@ func (s *Server) createTask(ctx context.Context, v viewer, in taskInput) (Task, 
 	if in.DueOn != nil && *in.DueOn != "" {
 		due = *in.DueOn
 	}
-	_, err := s.c.DB.ExecContext(ctx, `INSERT INTO firm_tasks (id, matter_id, title, assignee_user_id, due_on, status, created_at, updated_at, created_by) VALUES ($1,$2,$3,$4,$5,'open',$6,$6,$7)`,
-		t.ID, t.MatterID, t.Title, t.AssigneeUserID, due, now, v.UserID)
-	return t, err
+	if _, err := s.c.DB.ExecContext(ctx, `INSERT INTO firm_tasks (id, matter_id, title, assignee_user_id, due_on, status, created_at, updated_at, created_by) VALUES ($1,$2,$3,$4,$5,'open',$6,$6,$7)`,
+		t.ID, t.MatterID, t.Title, t.AssigneeUserID, due, now, v.UserID); err != nil {
+		return Task{}, err
+	}
+	// A task added by hand is on the matter timeline like one a workflow step adds.
+	if err := s.emit(ctx, v.Token, "task.created", "task", t.ID, t.MatterID, "Task created: "+t.Title); err != nil {
+		s.c.Log.Printf("workflows: emit task.created: %v", err)
+	}
+	return t, nil
 }
 
 func (s *Server) patchTaskStatus(ctx context.Context, v viewer, id, status string) (Task, error) {
@@ -197,6 +203,13 @@ func (s *Server) patchTaskStatus(ctx context.Context, v viewer, id, status strin
 			if err := s.emit(ctx, v.Token, "workflow.step_done", "applied_step", *t.SourceStepID, t.MatterID, "Step done via task"); err != nil {
 				s.c.Log.Printf("workflows: emit workflow.step_done: %v", err)
 			}
+		}
+	}
+	if status == "done" && t.SourceStepID != nil && *t.SourceStepID != "" {
+		// The task is saved; a failed milestone move is reported and setting the
+		// status again retries it.
+		if err := s.setStepMilestone(ctx, v.Token, *t.SourceStepID); err != nil {
+			return Task{}, err
 		}
 	}
 	return t, nil
@@ -467,6 +480,11 @@ FROM message_drafts WHERE id = $1 FOR UPDATE`, id).
 	if d.SourceStepID != nil {
 		if err := s.emit(ctx, v.Token, "workflow.step_done", "applied_step", *d.SourceStepID, d.MatterID, "Message draft sent"); err != nil {
 			s.c.Log.Printf("workflows: emit workflow.step_done: %v", err)
+		}
+	}
+	if d.SourceStepID != nil {
+		if err := s.setStepMilestone(ctx, v.Token, *d.SourceStepID); err != nil {
+			s.c.Log.Printf("workflows: set milestone of step %s: %v", *d.SourceStepID, err)
 		}
 	}
 	d.Status = "sent"
