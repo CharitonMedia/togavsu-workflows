@@ -60,7 +60,7 @@
 <h2>Steps</h2>
 {{if not $d.T.Steps}}<p>None on the current version.</p>{{else}}
 <table><thead><tr><th>Title</th><th>Kind</th><th>From</th><th>Offset</th></tr></thead><tbody>
-{{range $d.T.Steps}}<tr><td>{{.Title}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
+{{range $d.T.Steps}}<tr><td>{{.Title}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}{{if .SetsMilestoneKey}} <span class="tag">sets {{.SetsMilestoneKey}} when done</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
 </tbody></table>{{end}}
 <details><summary>Add step</summary>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/steps"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -68,6 +68,7 @@
 <label>Kind <select name="kind">{{range $k := list "task" "deadline" "calendar_event" "document" "message"}}<option>{{$k}}</option>{{end}}</select></label>
 <label>Title <input name="title" required></label>
 <label>Milestone key <input name="milestone_key" required></label>
+<label>Sets milestone when done (key, optional) <input name="sets_milestone_key"></label>
 <label>Offset days <input name="offset_days" type="number" value="0"></label>
 <label>Unit <select name="offset_unit"><option value="business">business</option><option value="calendar">calendar</option></select></label>
 <label>Assignee <select name="assignee_rule"><option value="responsible_attorney">Responsible attorney</option><option value="paralegal">Paralegal</option><option value="named_user">Named user</option></select></label>

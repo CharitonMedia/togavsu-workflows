@@ -47,6 +47,7 @@ type Step struct {
 	MessageBody        string  `json:"message_body"`
 	MessageAutoSend    bool    `json:"message_auto_send"`
 	MessageToRole      string  `json:"message_to_role,omitempty"`
+	SetsMilestoneKey   string  `json:"sets_milestone_key"`
 	Position           int     `json:"position"`
 }
 
@@ -108,6 +109,7 @@ type AppliedStep struct {
 	MessageBody        string  `json:"message_body"`
 	MessageAutoSend    bool    `json:"message_auto_send"`
 	MessageToRole      string  `json:"message_to_role,omitempty"`
+	SetsMilestoneKey   string  `json:"sets_milestone_key"`
 	Status             string  `json:"status"`
 	DueOn              *string `json:"due_on,omitempty"`
 	TaskID             *string `json:"task_id,omitempty"`

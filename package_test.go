@@ -32,7 +32,7 @@ func TestPackageFiles(t *testing.T) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	want := "migrations/0001_schema.sql migrations/0002_views.sql migrations/0003_reliability.sql migrations/0004_reminder_failures.sql pending.yaml togavsu-module.yaml"
+	want := "migrations/0001_schema.sql migrations/0002_views.sql migrations/0003_reliability.sql migrations/0004_reminder_failures.sql migrations/0005_step_sets_milestone.sql pending.yaml togavsu-module.yaml"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("package files:\n%s\nwant\n%s", got, want)
 	}

@@ -440,7 +440,8 @@ func strPtrOrNil(s string) *string {
 // matter. A missing record is unresolved, including every walled matter.
 func (s *Server) syncDeadlineDone(ctx context.Context, deadlineID, matterID string) error {
 	var needed bool
-	if err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM applied_steps WHERE deadline_id=$1 AND status='open')`, deadlineID).Scan(&needed); err != nil || !needed {
+	if err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM applied_steps WHERE deadline_id=$1 AND (status='open'
+OR (status='done' AND sets_milestone_key<>'' AND milestone_set_on IS NULL)))`, deadlineID).Scan(&needed); err != nil || !needed {
 		return err
 	}
 	d, err := s.getDeadline(ctx, "", deadlineID)
@@ -461,24 +462,35 @@ WHERE deadline_id = $1 AND status = 'open'`, deadlineID, now)
 		return err
 	}
 	n, _ := res.RowsAffected()
-	if n == int64(zero) {
-		return nil
-	}
-	rows, err := s.c.DB.QueryContext(ctx, `SELECT id FROM applied_steps WHERE deadline_id = $1`, deadlineID)
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id FROM applied_steps WHERE deadline_id = $1 AND status = 'done'`, deadlineID)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	var steps []string
 	for rows.Next() {
 		var stepID string
 		if err := rows.Scan(&stepID); err != nil {
+			rows.Close()
 			return err
 		}
-		if err := s.emit(ctx, "", "workflow.step_done", "applied_step", stepID, matterID, "Deadline step done"); err != nil {
-			s.c.Log.Printf("workflows: emit workflow.step_done: %v", err)
-		}
+		steps = append(steps, stepID)
 	}
-	return rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var all error
+	for _, stepID := range steps {
+		if n > int64(zero) {
+			if err := s.emit(ctx, "", "workflow.step_done", "applied_step", stepID, matterID, "Deadline step done"); err != nil {
+				s.c.Log.Printf("workflows: emit workflow.step_done: %v", err)
+			}
+		}
+		// A failed milestone move leaves the event unresolved, and the redelivery
+		// sets it then.
+		all = errors.Join(all, s.setStepMilestone(ctx, "", stepID))
+	}
+	return all
 }
 
 func (s *Server) insertRun(ctx context.Context, triggerID *string, eventID, action string, matterID, applicationID *string, result string, runErr error) error {
