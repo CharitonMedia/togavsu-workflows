@@ -571,14 +571,39 @@ type triggerInput struct {
 }
 
 func (s *Server) addTrigger(ctx context.Context, templateID string, in triggerInput) (Trigger, error) {
-	if _, err := s.templateView(ctx, templateID); err != nil {
+	view, err := s.templateView(ctx, templateID)
+	if err != nil {
 		return Trigger{}, err
 	}
-	if strings.TrimSpace(in.EventAction) == "" {
+	in.EventAction = strings.TrimSpace(in.EventAction)
+	if in.EventAction == "" {
 		return Trigger{}, unprocessable("event_action is required", nil)
+	}
+	if !knownTriggerEvent(in.EventAction) {
+		// A trigger on an event the module never hears would never fire.
+		var names []string
+		for _, e := range triggerEvents {
+			names = append(names, e.Action)
+		}
+		return Trigger{}, unprocessable("event_action must be one of "+strings.Join(names, ", "), nil)
 	}
 	if in.Mode == "" {
 		in.Mode = "apply_workflow"
+	}
+	switch in.Mode {
+	case "apply_workflow":
+		in.StepID = nil
+	case "run_step":
+		// The step must be on the current version, which is what the trigger runs.
+		found := false
+		for _, st := range view.Steps {
+			found = found || (in.StepID != nil && st.ID == *in.StepID)
+		}
+		if !found {
+			return Trigger{}, unprocessable("a run_step trigger needs step_id, a step on the current template version", nil)
+		}
+	default:
+		return Trigger{}, unprocessable("mode must be apply_workflow or run_step", nil)
 	}
 	now := s.now()
 	tr := Trigger{ID: newID(), TemplateID: templateID, EventAction: in.EventAction, PracticeAreaID: in.PracticeAreaID,
@@ -586,7 +611,7 @@ func (s *Server) addTrigger(ctx context.Context, templateID string, in triggerIn
 	if in.Active != nil {
 		tr.Active = *in.Active
 	}
-	_, err := s.c.DB.ExecContext(ctx, `INSERT INTO triggers (id, template_id, event_action, practice_area_id, field_path, field_value, mode, step_id, active, created_at)
+	_, err = s.c.DB.ExecContext(ctx, `INSERT INTO triggers (id, template_id, event_action, practice_area_id, field_path, field_value, mode, step_id, active, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
 		tr.ID, tr.TemplateID, tr.EventAction, nullStr(tr.PracticeAreaID), tr.FieldPath, tr.FieldValue, tr.Mode, nullStr(tr.StepID), tr.Active, now)
 	return tr, err

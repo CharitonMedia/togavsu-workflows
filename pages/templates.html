@@ -87,13 +87,14 @@
 <details><summary>Add trigger</summary>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/triggers"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
-<label>Event <input name="event_action" value="matter.created" required></label>
+<label>Event <select name="event_action" required>{{range $d.Events}}<option value="{{.Action}}">{{.Label}}</option>{{end}}</select></label>
 <label>Practice area <select name="practice_area_id"><option value="">Any</option>
 {{range $d.Areas}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 </select></label>
 <label>Field path <input name="field_path"></label>
 <label>Field value <input name="field_value"></label>
 <label>Mode <select name="mode"><option value="apply_workflow">Apply workflow</option><option value="run_step">Run step</option></select></label>
+<label>Step to run (Run step only) <select name="step_id"><option value="">None</option>{{range $d.T.Steps}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
 <button>Add trigger</button>
 </form></details>
 {{template "foot" .}}{{end}}

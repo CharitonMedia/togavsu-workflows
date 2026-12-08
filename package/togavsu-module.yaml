@@ -47,6 +47,9 @@ permissions:
   - scope: notes:write
     required: false
     reason: Leave a matter note when a workflow step records one.
+  - scope: doc_tender:read
+    required: false
+    reason: Hear Doc Tender events, such as a file categorized, that fire triggers.
 consumes:
   - contract: documents.generate.v1
 widgets:
@@ -147,6 +150,7 @@ events:
   - deadline.updated
   - calendar_event.created
   - doc_tender.category_updated
+  - doc_tender.published
   - intake.questionnaire_submitted
 emits:
   - workflow.applied

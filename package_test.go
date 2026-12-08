@@ -46,16 +46,16 @@ func TestManifestShape(t *testing.T) {
 			t.Errorf("manifest lacks %q", want)
 		}
 	}
-	if n := strings.Count(m, "  - scope: "); n != 15 {
-		t.Errorf("%d scopes, want 15", n)
+	if n := strings.Count(m, "  - scope: "); n != 16 {
+		t.Errorf("%d scopes, want 16", n)
 	}
 	if !strings.Contains(m, "  - scope: firm:read\n") {
 		t.Error("firm:read permission missing")
 	}
-	if n := strings.Count(m, "required: false"); n != three {
-		t.Errorf("%d optional scopes, want 3", n)
+	if n := strings.Count(m, "required: false"); n != four {
+		t.Errorf("%d optional scopes, want 4", n)
 	}
-	for _, s := range []string{"contracts:call", "mail:send", "notes:write"} {
+	for _, s := range []string{"contracts:call", "mail:send", "notes:write", "doc_tender:read"} {
 		i := strings.Index(m, "scope: "+s)
 		if i < 0 || !strings.HasPrefix(strings.TrimSpace(m[i+len("scope: "+s):]), "required: false") {
 			t.Errorf("%s is not optional", s)

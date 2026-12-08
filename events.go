@@ -50,6 +50,35 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"handled": handled})
 }
 
+// triggerEvent is one core or module event a trigger may listen for.
+type triggerEvent struct {
+	Action, Label string
+}
+
+// triggerEvents are the events a trigger may name (spec 12.4). Each one is in the
+// manifest's events list. A file categorized by Doc Tender is doc_tender.published:
+// the core emits it on the file, with the file's matter, when Doc Tender publishes the
+// file's category. doc_tender.category_updated is an admin edit of a category
+// definition with no matter, so no workflow can apply from it.
+var triggerEvents = []triggerEvent{
+	{"matter.created", "Matter created"},
+	{"matter.updated", "Matter updated"},
+	{"matter.closed", "Matter closed"},
+	{"deadline.updated", "Deadline marked done"},
+	{"calendar_event.created", "Calendar event created"},
+	{"doc_tender.published", "File categorized by Doc Tender"},
+	{"intake.questionnaire_submitted", "Intake questionnaire submitted"},
+}
+
+func knownTriggerEvent(action string) bool {
+	for _, e := range triggerEvents {
+		if e.Action == action {
+			return true
+		}
+	}
+	return false
+}
+
 // EventAttemptLimit bounds redelivery of unresolved events. After this many failures
 // staff can see the failed run; no trigger or completion is inferred from missing data.
 const EventAttemptLimit = three
@@ -150,7 +179,7 @@ func (s *Server) runEventTriggers(ctx context.Context, eventID, action, recordID
 		return s.runDeadlineUpdatedTriggers(ctx, eventID, recordID, matterID)
 	case "calendar_event.created":
 		return s.runCalendarCreatedTriggers(ctx, eventID, recordID, matterID)
-	case "doc_tender.category_updated":
+	case "doc_tender.category_updated", "doc_tender.published":
 		return s.runSimpleTriggers(ctx, eventID, action, recordID, matterID)
 	case "intake.questionnaire_submitted":
 		return s.runSimpleTriggers(ctx, eventID, action, recordID, matterID)
@@ -284,6 +313,14 @@ WHERE active = true AND event_action = $1`, action)
 	var firstErr error
 	for _, t := range list {
 		tid := t.ID
+		if matterID == "" {
+			// Every trigger mode works on a matter. An event with none (a file outside
+			// any matter, a category edit) is logged as skipped, never as a failure.
+			if err := s.insertRun(ctx, &tid, eventID, action, nil, nil, "skipped", nil); err != nil && firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
 		if t.Practice.Valid && t.Practice.String != "" && (matter.ID == "" || t.Practice.String != matter.PracticeAreaID) {
 			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
 				firstErr = err
