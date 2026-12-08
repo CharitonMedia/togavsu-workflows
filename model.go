@@ -1,6 +1,9 @@
 package workflows
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Domain rows mirror mod_workflows. Handlers and pages share these shapes.
 
@@ -186,6 +189,17 @@ type coreMatter struct {
 	OpenedOn                  string   `json:"opened_on"`
 	ResponsibleAttorneyUserID *string  `json:"responsible_attorney_user_id"`
 	AssignedStaffUserIDs      []string `json:"assigned_staff_user_ids"`
+	Stage                     string   `json:"stage"`
+	Court                     string   `json:"court"`
+	CountyID                  *string  `json:"county_id"`
+	CaseNumber                string   `json:"case_number"`
+	ClientPosition            string   `json:"client_position"`
+	BillingType               string   `json:"billing_type"`
+	ClosedOn                  *string  `json:"closed_on"`
+	CustomFields              []struct {
+		Key   string          `json:"key"`
+		Value json.RawMessage `json:"value"`
+	} `json:"custom_fields"`
 }
 
 type dirUser struct {

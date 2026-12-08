@@ -41,6 +41,34 @@ func TestTriggerMatterUpdatedFieldValue(t *testing.T) {
 	}
 }
 
+// A matter.updated trigger can name other matter fields, such as its court, not only
+// its status.
+func TestTriggerMatterUpdatedCourt(t *testing.T) {
+	k := installed(t)
+	k.needs("CORE-30")
+	w := k.world()
+	tm := k.createTemplate(coretest.Admin, "Trial prep")
+	k.addMilestone(coretest.Admin, tm.ID, "matter_opened", "Matter opened", 0)
+	k.addStep(coretest.Admin, tm.ID, map[string]any{
+		"kind": "task", "title": "Prepare trial notebook", "milestone_key": "matter_opened",
+		"offset_days": 0, "offset_unit": "calendar", "assignee_rule": "responsible_attorney",
+		"position": 0,
+	})
+	k.addTrigger(coretest.Admin, tm.ID, map[string]any{
+		"event_action": "matter.updated", "field_path": "court", "field_value": "Testcounty Circuit Court",
+		"mode": "apply_workflow", "active": true,
+	})
+	for i, court := range []string{"Testcounty Associate Circuit Court", "Testcounty Circuit Court"} {
+		k.Attorney.Must(http.StatusOK, "PATCH", "/api/v1/matters/"+w.Matter, map[string]any{"court": court})
+		if st := k.postEvent(eventPayload(fmt.Sprintf("court-%d", i), "matter.updated", w.Matter, w.Matter)); st != http.StatusOK {
+			t.Fatalf("%s status %d", court, st)
+		}
+		if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id = $1 AND trigger_id IS NOT NULL`, w.Matter); n != i {
+			t.Fatalf("court %s: %d applications, want %d", court, n, i)
+		}
+	}
+}
+
 func TestTriggerDeadlineUpdatedDone(t *testing.T) {
 	k := installed(t)
 	k.needs("CORE-30")

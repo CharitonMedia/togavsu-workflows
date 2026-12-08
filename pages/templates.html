@@ -92,7 +92,7 @@
 <label>Practice area <select name="practice_area_id"><option value="">Any</option>
 {{range $d.Areas}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 </select></label>
-<label>Field path <input name="field_path"></label>
+<label>Field (status, stage, court, case_number, county_id, billing_type, custom.key; deadline: status; calendar: kind) <input name="field_path"></label>
 <label>Field value <input name="field_value"></label>
 <label>Mode <select name="mode"><option value="apply_workflow">Apply workflow</option><option value="run_step">Run step</option></select></label>
 <label>Step to run (Run step only) <select name="step_id"><option value="">None</option>{{range $d.T.Steps}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>

@@ -276,13 +276,30 @@ func (s *Server) runSimpleTriggers(ctx context.Context, eventID, action, recordI
 	return s.dispatchTriggers(ctx, eventID, action, matterID, matter, "", "", fields)
 }
 
+// matterFieldMap is what a matter trigger's field_path may name: the matter's own
+// fields, and custom.<key> for each custom field value (a string as written, any other
+// JSON value as its JSON text, such as true or 3).
 func matterFieldMap(m coreMatter) map[string]string {
 	out := map[string]string{
 		"status": m.Status, "practice_area_id": m.PracticeAreaID, "name": m.Name, "number": m.Number,
-		"opened_on": m.OpenedOn,
+		"opened_on": m.OpenedOn, "stage": m.Stage, "court": m.Court, "case_number": m.CaseNumber,
+		"client_position": m.ClientPosition, "billing_type": m.BillingType,
 	}
 	if m.ResponsibleAttorneyUserID != nil {
 		out["responsible_attorney_user_id"] = *m.ResponsibleAttorneyUserID
+	}
+	if m.CountyID != nil {
+		out["county_id"] = *m.CountyID
+	}
+	if m.ClosedOn != nil {
+		out["closed_on"] = *m.ClosedOn
+	}
+	for _, f := range m.CustomFields {
+		var text string
+		if err := json.Unmarshal(f.Value, &text); err != nil {
+			text = string(f.Value)
+		}
+		out["custom."+f.Key] = text
 	}
 	return out
 }
