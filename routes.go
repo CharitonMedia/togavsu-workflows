@@ -179,13 +179,13 @@ func (rt route) operation() map[string]any {
 		op["parameters"] = params
 	}
 	if rt.Body != nil {
-		schema := bodySchema(rt.Body)
+		jsonSchema, formSchema := bodySchema(rt.Body, false), bodySchema(rt.Body, true)
 		if len(rt.Required) > zero {
-			schema["required"] = rt.Required
+			jsonSchema["required"], formSchema["required"] = rt.Required, rt.Required
 		}
 		op["requestBody"] = map[string]any{"required": len(rt.Required) > zero, "content": map[string]any{
-			"application/json":                  map[string]any{"schema": schema},
-			"application/x-www-form-urlencoded": map[string]any{"schema": schema},
+			"application/json":                  map[string]any{"schema": jsonSchema},
+			"application/x-www-form-urlencoded": map[string]any{"schema": formSchema},
 		}}
 	}
 	if rt.Admin {
@@ -197,8 +197,9 @@ func (rt route) operation() map[string]any {
 }
 
 // bodySchema reads an input struct's json and doc tags, so the schema can't drift from
-// what bind reads.
-func bodySchema(in any) map[string]any {
+// what bind reads. A form post can't carry an object, so the form schema leaves out
+// map fields; send those as JSON.
+func bodySchema(in any, form bool) map[string]any {
 	t := reflect.TypeOf(in)
 	props := map[string]any{}
 	for i := zero; i < t.NumField(); i++ {
@@ -218,6 +219,9 @@ func bodySchema(in any) map[string]any {
 		case reflect.Bool:
 			p["type"] = "boolean"
 		case reflect.Map:
+			if form {
+				continue
+			}
 			p["type"] = "object"
 			p["additionalProperties"] = map[string]string{"type": "string"}
 		default:

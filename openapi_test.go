@@ -79,6 +79,13 @@ func TestOpenAPIListsEveryRoute(t *testing.T) {
 			}
 			seen[op.OperationID] = where
 			if op.RequestBody != nil {
+				if form, ok := op.RequestBody.Content["application/x-www-form-urlencoded"]; ok {
+					for name, p := range form.Schema.Properties {
+						if p.(map[string]any)["type"] == "object" {
+							t.Errorf("%s form body lists object field %s, which a form post can't send", where, name)
+						}
+					}
+				}
 				for ct, c := range op.RequestBody.Content {
 					for _, f := range c.Schema.Required {
 						if _, ok := c.Schema.Properties[f]; !ok {
