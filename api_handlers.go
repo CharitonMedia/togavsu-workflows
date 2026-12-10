@@ -7,6 +7,24 @@ import (
 
 // JSON handlers. Forms post here with _return so screens and agents share one path (MOD-WFL-08).
 
+// Request bodies of the handlers below; routes.go reads their tags for openapi.json.
+type applyInput struct {
+	TemplateID string            `json:"template_id" doc:"The workflow template to apply; its current version is used"`
+	Milestones map[string]string `json:"milestones" doc:"Milestone dates by key (YYYY-MM-DD)"`
+}
+
+type moveMilestoneInput struct {
+	OccursOn string `json:"occurs_on" doc:"New milestone date (YYYY-MM-DD)"`
+}
+
+type taskStatusInput struct {
+	Status string `json:"status" doc:"open, done or waived"`
+}
+
+type taskCommentInput struct {
+	Body string `json:"body" doc:"Comment text"`
+}
+
 func (s *Server) listTemplatesAPI(w http.ResponseWriter, r *http.Request, v viewer) {
 	list, err := s.listTemplates(r.Context(), r.URL.Query().Get("status"))
 	if err != nil {
@@ -119,10 +137,7 @@ func (s *Server) createTriggerAPI(w http.ResponseWriter, r *http.Request, v view
 }
 
 func (s *Server) applyWorkflowAPI(w http.ResponseWriter, r *http.Request, v viewer) {
-	var in struct {
-		TemplateID string            `json:"template_id"`
-		Milestones map[string]string `json:"milestones"`
-	}
+	var in applyInput
 	if err := bind(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
@@ -193,9 +208,7 @@ func (s *Server) listMilestonesAPI(w http.ResponseWriter, r *http.Request, v vie
 }
 
 func (s *Server) moveMilestoneAPI(w http.ResponseWriter, r *http.Request, v viewer) {
-	var in struct {
-		OccursOn string `json:"occurs_on"`
-	}
+	var in moveMilestoneInput
 	if err := bind(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
@@ -266,9 +279,7 @@ func (s *Server) createTaskAPI(w http.ResponseWriter, r *http.Request, v viewer)
 }
 
 func (s *Server) patchTaskAPI(w http.ResponseWriter, r *http.Request, v viewer) {
-	var in struct {
-		Status string `json:"status"`
-	}
+	var in taskStatusInput
 	if err := bind(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
@@ -282,9 +293,7 @@ func (s *Server) patchTaskAPI(w http.ResponseWriter, r *http.Request, v viewer) 
 }
 
 func (s *Server) createTaskCommentAPI(w http.ResponseWriter, r *http.Request, v viewer) {
-	var in struct {
-		Body string `json:"body"`
-	}
+	var in taskCommentInput
 	if err := bind(r, &in); err != nil {
 		s.fail(w, r, err)
 		return

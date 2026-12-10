@@ -193,9 +193,9 @@ func (s *Server) templateTriggers(ctx context.Context, templateID string) ([]Tri
 }
 
 type templateInput struct {
-	Name           string  `json:"name"`
-	PracticeAreaID *string `json:"practice_area_id"`
-	Status         string  `json:"status"`
+	Name           string  `json:"name" doc:"Template name"`
+	PracticeAreaID *string `json:"practice_area_id" doc:"Practice area id; empty means any"`
+	Status         string  `json:"status" doc:"active or archived (edit only)"`
 }
 
 func (s *Server) createTemplate(ctx context.Context, v viewer, in templateInput) (Template, error) {
@@ -357,9 +357,9 @@ func (s *Server) ensureEditableVersion(ctx context.Context, v viewer, templateID
 }
 
 type milestoneInput struct {
-	Key      string `json:"key"`
-	Name     string `json:"name"`
-	Position int    `json:"position"`
+	Key      string `json:"key" doc:"Lowercase key, letters, digits and underscores"`
+	Name     string `json:"name" doc:"Milestone name"`
+	Position int    `json:"position" doc:"Sort order"`
 }
 
 func (s *Server) addMilestone(ctx context.Context, v viewer, templateID string, in milestoneInput) (Milestone, error) {
@@ -379,21 +379,21 @@ func (s *Server) addMilestone(ctx context.Context, v viewer, templateID string, 
 }
 
 type stepInput struct {
-	Kind               *string `json:"kind"`
-	Title              *string `json:"title"`
-	MilestoneKey       *string `json:"milestone_key"`
-	OffsetDays         *int    `json:"offset_days"`
-	OffsetUnit         *string `json:"offset_unit"`
-	AssigneeRule       *string `json:"assignee_rule"`
-	AssigneeUserID     *string `json:"assignee_user_id"`
-	CalendarKind       *string `json:"calendar_kind"`
-	DocumentTemplateID *string `json:"document_template_id"`
-	MessageSubject     *string `json:"message_subject"`
-	MessageBody        *string `json:"message_body"`
-	MessageAutoSend    *bool   `json:"message_auto_send"`
-	MessageToRole      *string `json:"message_to_role"`
-	SetsMilestoneKey   *string `json:"sets_milestone_key"`
-	Position           *int    `json:"position"`
+	Kind               *string `json:"kind" doc:"task, deadline, calendar_event, document or message"`
+	Title              *string `json:"title" doc:"Step title"`
+	MilestoneKey       *string `json:"milestone_key" doc:"Milestone the step is timed from"`
+	OffsetDays         *int    `json:"offset_days" doc:"Days after the milestone (negative for before)"`
+	OffsetUnit         *string `json:"offset_unit" doc:"business or calendar"`
+	AssigneeRule       *string `json:"assignee_rule" doc:"responsible_attorney, paralegal or named_user"`
+	AssigneeUserID     *string `json:"assignee_user_id" doc:"User id when assignee_rule is named_user"`
+	CalendarKind       *string `json:"calendar_kind" doc:"Calendar event kind for calendar_event steps"`
+	DocumentTemplateID *string `json:"document_template_id" doc:"Document template id for document steps"`
+	MessageSubject     *string `json:"message_subject" doc:"Subject for message steps"`
+	MessageBody        *string `json:"message_body" doc:"Body for message steps"`
+	MessageAutoSend    *bool   `json:"message_auto_send" doc:"Send the message without a person confirming"`
+	MessageToRole      *string `json:"message_to_role" doc:"Party role the message goes to (default client)"`
+	SetsMilestoneKey   *string `json:"sets_milestone_key" doc:"Milestone this step sets to the day it is done"`
+	Position           *int    `json:"position" doc:"Sort order"`
 }
 
 func (s *Server) updateStep(ctx context.Context, v viewer, templateID, stepID string, in stepInput) (Step, error) {
@@ -576,13 +576,13 @@ func (s *Server) addStep(ctx context.Context, v viewer, templateID string, in st
 }
 
 type triggerInput struct {
-	EventAction    string  `json:"event_action"`
-	PracticeAreaID *string `json:"practice_area_id"`
-	FieldPath      string  `json:"field_path"`
-	FieldValue     string  `json:"field_value"`
-	Mode           string  `json:"mode"`
-	StepID         *string `json:"step_id"`
-	Active         *bool   `json:"active"`
+	EventAction    string  `json:"event_action" doc:"Event that fires the trigger"`
+	PracticeAreaID *string `json:"practice_area_id" doc:"Only matters in this practice area; empty means any"`
+	FieldPath      string  `json:"field_path" doc:"Field to match (status, stage, court, case_number, county_id, billing_type, custom.key; deadline: status; calendar: kind)"`
+	FieldValue     string  `json:"field_value" doc:"Value the field must have"`
+	Mode           string  `json:"mode" doc:"apply_workflow or run_step"`
+	StepID         *string `json:"step_id" doc:"Step to run when mode is run_step"`
+	Active         *bool   `json:"active" doc:"Whether the trigger fires"`
 }
 
 func (s *Server) addTrigger(ctx context.Context, templateID string, in triggerInput) (Trigger, error) {
