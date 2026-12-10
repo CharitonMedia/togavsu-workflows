@@ -134,11 +134,11 @@ func (s *Server) getAppliedStep(ctx context.Context, id string) (AppliedStep, er
 }
 
 type taskInput struct {
-	Title          string  `json:"title"`
-	MatterID       string  `json:"matter_id"`
-	AssigneeUserID string  `json:"assignee_user_id"`
-	DueOn          *string `json:"due_on"`
-	Status         string  `json:"status"`
+	Title          string  `json:"title" doc:"Task title"`
+	MatterID       string  `json:"matter_id" doc:"Matter the task belongs to"`
+	AssigneeUserID string  `json:"assignee_user_id" doc:"User the task is assigned to"`
+	DueOn          *string `json:"due_on" doc:"Due date (YYYY-MM-DD)"`
+	Status         string  `json:"status" doc:"Ignored on create; new tasks are open"`
 }
 
 func (s *Server) createTask(ctx context.Context, v viewer, in taskInput) (Task, error) {
