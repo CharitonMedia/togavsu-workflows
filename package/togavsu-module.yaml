@@ -168,10 +168,12 @@ help:
 
         To call them, post `{}` to `POST /api/v1/modules/workflows/context-tokens` with a
         signed-in user's bearer token (scope `modules:read`), then send the returned
-        `token` in the `X-Togavsu-Context-Token` header.
+        `token` in the `X-Togavsu-Context-Token` header. Send no session cookie with
+        these calls; a write that carries one also needs the CSRF token the screens use.
 
         The template endpoints are admin only; every other endpoint allows admin,
-        attorney and staff. The limit on runs is capped by runs_page_limit, and walls
+        attorney and staff. Staff can send only message drafts assigned to them, and
+        matter walls apply to everyone. The limit on runs is capped by runs_page_limit, and walls
         filter before pagination. Errors come back as 401 unauthenticated, 404 not found
         or not allowed, 409 conflict, 422 validation_failed, 502 core_unavailable.
 events:
