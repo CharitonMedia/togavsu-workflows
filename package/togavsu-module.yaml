@@ -114,8 +114,8 @@ help:
         **Where it is:** the home **Tasks** tab, the matter **Workflow** tab, and admin
         **Workflow templates**.
 
-        Every screen action is also a JSON endpoint under `/m/workflows/api/`, described at
-        `/m/workflows/api/openapi.json`, for agents with a context token.
+        The JSON endpoints under `/m/workflows/api/` are listed on the
+        **Agent endpoints** page.
     - id: templates
       title: Workflow templates
       keywords: [template, version, step, milestone, trigger]
@@ -148,6 +148,34 @@ help:
         reminders unsent and is logged for retry.
         An unreadable task matter records a reminder error once and pauses that task's
         reminders until the task changes.
+    - id: agents
+      title: Agent endpoints
+      keywords: [api, agent, openapi]
+      covers: []
+      body: |
+        The operations below are JSON endpoints under `/m/workflows/api/`. The OpenAPI
+        document is at `/m/workflows/api/openapi.json`.
+
+        Reads: GET templates, templates/{id}, matters/{matter_id}/applications,
+        applications/{id}/steps, applications/{id}/milestones, tasks, tasks/{id},
+        widget/my-tasks, message-drafts, runs, search, search/tasks.
+        Actions: POST templates, templates/{id}, templates/{id}/versions,
+        templates/{id}/steps, templates/{id}/milestones, templates/{id}/triggers,
+        matters/{matter_id}/apply, applications/{id}/milestones/{key},
+        applications/{id}/milestones/{key}/move, steps/{id}/retry, tasks, tasks/{id},
+        tasks/{id}/status, tasks/{id}/comments, message-drafts/{id}/send;
+        PATCH templates/{id}, templates/{id}/steps/{step_id}, tasks/{id}.
+
+        To call them, post `{}` to `POST /api/v1/modules/workflows/context-tokens` with a
+        signed-in user's bearer token (scope `modules:read`), then send the returned
+        `token` in the `X-Togavsu-Context-Token` header. Send no session cookie with
+        these calls; a write that carries one also needs the CSRF token the screens use.
+
+        The template endpoints are admin only; every other endpoint allows admin,
+        attorney and staff. Staff can send only message drafts assigned to them, and
+        matter walls apply to everyone. The limit on runs is capped by runs_page_limit, and walls
+        filter before pagination. Errors come back as 401 unauthenticated, 404 not found
+        or not allowed, 409 conflict, 422 validation_failed, 502 core_unavailable.
 events:
   - matter.created
   - matter.updated

@@ -66,8 +66,8 @@ func TestManifestShape(t *testing.T) {
 			t.Errorf("setting %s missing", k)
 		}
 	}
-	if n := strings.Count(regexp.MustCompile(`(?s)help:.*?\nevents:`).FindString(m), "    - id: "); n != three {
-		t.Errorf("%d help pages, want 3", n)
+	if n := strings.Count(regexp.MustCompile(`(?s)help:.*?\nevents:`).FindString(m), "    - id: "); n != four {
+		t.Errorf("%d help pages, want 4", n)
 	}
 	if !strings.Contains(m, "heading: Workflows") {
 		t.Error("help heading")
