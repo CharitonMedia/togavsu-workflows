@@ -2,7 +2,7 @@
 # messages, applied to a matter by hand or by trigger, plus the firm's tasks.
 id: workflows
 name: Workflows
-version: "1.0.0"
+version: "1.0.1"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-workflows
 license: Same as Togavsu
