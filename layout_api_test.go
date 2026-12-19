@@ -195,7 +195,7 @@ func TestLayoutAgentEndpointErrors(t *testing.T) {
 	for _, c := range []Config{{Token: runtimeToken()}, {Core: core.srv.URL}} {
 		w := apiLayoutReq(New(c).Handler(), "GET", "/api/layouts/tasks", ctx, "")
 		if w.Code != http.StatusBadGateway || !strings.Contains(w.Body.String(), "core_unavailable") {
-			t.Errorf("no core %+v: %d %s", c, w.Code, w.Body)
+			t.Errorf("no core (core set %v, token set %v): %d", c.Core != "", c.Token != "", w.Code)
 		}
 	}
 }

@@ -32,7 +32,7 @@
 </tbody></table>{{end}}{{end}}
 {{define "tasks.runs"}}{{$d := .Data}}{{$failed := false}}{{range $d.Runs}}{{if or (eq .Result "failed") (eq .Result "unresolved")}}{{$failed = true}}
 <p><strong>{{.Result}}</strong> {{.EventAction}}: {{.ErrorMessage}}</p>
-{{end}}{{end}}{{if not $failed}}<p class="muted">No failed workflow runs.</p>{{end}}{{end}}
+{{end}}{{end}}{{if not $failed}}{{if $d.Runs}}<p class="muted" data-runs-empty>No failed runs among the newest {{len $d.Runs}} workflow runs. Older runs are not checked here.</p>{{else}}<p class="muted" data-runs-empty>No workflow runs yet.</p>{{end}}{{end}}{{end}}
 
 {{define "widget"}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>My tasks</title>

@@ -33,15 +33,15 @@ func TestLayoutsStaffArrangeWorkflowScreens(t *testing.T) {
 		}
 	}
 
-	matter := k.want(k.do(coretest.Staff, http.MethodGet, "/matter?matter_id="+k.Open, k.Open, nil), http.StatusOK).Body
+	matter := k.page(k.do(coretest.Staff, http.MethodGet, "/matter?matter_id="+k.Open, k.Open, nil))
 	if got := layoutOrder(matter); got != "actions apply applied messages" {
 		t.Fatalf("matter panels %q", got)
 	}
-	tasks := k.want(k.do(coretest.Staff, http.MethodGet, "/tasks", "", nil), http.StatusOK).Body
+	tasks := k.page(k.do(coretest.Staff, http.MethodGet, "/tasks", "", nil))
 	if got := layoutOrder(tasks); got != "filters list runs" || !strings.Contains(tasks, `id="page-setups"`) {
 		t.Fatalf("tasks panels %q, setup bar %v", got, strings.Contains(tasks, `id="page-setups"`))
 	}
-	if edit := k.want(k.do(coretest.Staff, http.MethodGet, "/tasks?edit=1", "", nil), http.StatusOK).Body; !strings.Contains(edit, `action="/m/workflows/layout/panel"`) {
+	if edit := k.page(k.do(coretest.Staff, http.MethodGet, "/tasks?edit=1", "", nil)); !strings.Contains(edit, `action="/m/workflows/layout/panel"`) {
 		t.Fatalf("Customize lacks panel buttons; drawn %q", layoutOrder(edit))
 	}
 
@@ -60,10 +60,10 @@ func TestLayoutsStaffArrangeWorkflowScreens(t *testing.T) {
 			t.Fatalf("layout change answered %d", r.Code)
 		}
 	}
-	if got := layoutOrder(k.want(k.do(coretest.Staff, http.MethodGet, "/tasks", "", nil), http.StatusOK).Body); got != "list filters" {
+	if got := layoutOrder(k.page(k.do(coretest.Staff, http.MethodGet, "/tasks", "", nil))); got != "list filters" {
 		t.Fatalf("staff tasks after Customize %q", got)
 	}
-	if got := layoutOrder(k.want(k.do(coretest.Attorney, http.MethodGet, "/tasks", "", nil), http.StatusOK).Body); got != "filters list runs" {
+	if got := layoutOrder(k.page(k.do(coretest.Attorney, http.MethodGet, "/tasks", "", nil))); got != "filters list runs" {
 		t.Fatalf("attorney tasks changed with the staff change %q", got)
 	}
 	var me struct {
@@ -80,4 +80,14 @@ func TestLayoutsStaffArrangeWorkflowScreens(t *testing.T) {
 	if _, ok := rows["list"]; !ok || rows["list"] >= rows["filters"] {
 		t.Fatalf("agent layout read disagrees with the screen: %+v", me)
 	}
+}
+
+// page is a drawn screen's body. A wrong status fails with the status alone: a drawn
+// page carries the viewer's context token and the frame's csrf value.
+func (k *kit) page(r coretest.Resp) string {
+	k.t.Helper()
+	if r.Code != http.StatusOK {
+		k.t.Fatalf("screen answered %d", r.Code)
+	}
+	return r.Body
 }

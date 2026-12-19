@@ -160,7 +160,7 @@ func TestLayoutFollowsCoreAndCustomizeRoundTrip(t *testing.T) {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if w.Code != http.StatusSeeOther || !strings.HasPrefix(w.Header().Get("Location"), "/m/workflows/templates?") {
-			t.Fatalf("panel op answered %d %q", w.Code, w.Header().Get("Location"))
+			t.Fatalf("panel op answered %d %q", w.Code, pathOnly(w.Header().Get("Location")))
 		}
 	}
 	post("list", modulekit.PanelUp, "filters")
@@ -251,4 +251,34 @@ func TestLayoutSideOnly(t *testing.T) {
 	if !ok || !strings.Contains(main, `<div class="matter-main"></div>`) || panelOrder(side) != "filters list" {
 		t.Errorf("side-only screen lost its columns")
 	}
+}
+
+// The failed-runs panel names how many recent runs it checked, since the run list is
+// one page (runs_page_limit) and older failures may not be on it.
+func TestRunsPanelEmptyStateNamesWhatItChecked(t *testing.T) {
+	draw := func(runs []Run) string {
+		t.Helper()
+		var b strings.Builder
+		if err := pages.ExecuteTemplate(&b, "tasks.runs", struct{ Data map[string]any }{map[string]any{"Runs": runs}}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	if got := draw(nil); !strings.Contains(got, "No workflow runs yet.") {
+		t.Fatalf("no runs: %q", got)
+	}
+	ok := []Run{{Result: "ok", EventAction: "matter.created"}, {Result: "skipped", EventAction: "matter.updated"}}
+	if got := draw(ok); !strings.Contains(got, "No failed runs among the newest 2 workflow runs.") || strings.Contains(got, "No workflow runs yet") {
+		t.Fatalf("runs with no failure: %q", got)
+	}
+	if got := draw(append(ok, Run{Result: "failed", EventAction: "matter.closed", ErrorMessage: "no template"})); strings.Contains(got, "data-runs-empty") || !strings.Contains(got, "no template") {
+		t.Fatalf("a failed run: %q", got)
+	}
+}
+
+// pathOnly is a redirect address without its query, for failure messages: the query
+// carries the context token.
+func pathOnly(loc string) string {
+	path, _, _ := strings.Cut(loc, "?")
+	return path
 }
