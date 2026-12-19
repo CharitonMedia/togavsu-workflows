@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // HTTP boundary: viewer, guard, render, fail, done and writeJSON. Core calls live in
@@ -274,10 +276,11 @@ var pages = template.Must(template.New("pages").Funcs(template.FuncMap{
 		}
 		return Prefix + p + "?" + q.Encode()
 	},
-	"prefix": func() string { return Prefix },
-	"list":   func(v ...string) []string { return v },
-	"join":   strings.Join,
-	"eq":     func(a, b string) bool { return a == b },
+	"prefix":  func() string { return Prefix },
+	"coreCSS": func() string { return modulekit.CoreStylesheet },
+	"list":    func(v ...string) []string { return v },
+	"join":    strings.Join,
+	"eq":      func(a, b string) bool { return a == b },
 	"hasHint": func(steps []AppliedStep) bool {
 		for _, st := range steps {
 			if st.InstallHint != "" || strings.Contains(st.ErrorMessage, "Install the documents module") {
@@ -333,4 +336,6 @@ type pageData struct {
 	Matter  *coreMatter
 	Data    any
 	Message string
+	// Layout is the screen's panels in the viewer's order, on screens drawn as panels.
+	Layout *screenLayout
 }

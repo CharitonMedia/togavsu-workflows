@@ -43,7 +43,7 @@ func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "tasks", "Tasks", nil, map[string]any{"Runs": runs, "Tasks": list, "Scope": scope, "Status": st, "Q": q.Get("q")})
+	s.screen(w, r, v, "tasks", layoutTasks, "Tasks", nil, map[string]any{"Runs": runs, "Tasks": list, "Scope": scope, "Status": st, "Q": q.Get("q")})
 }
 
 func (s *Server) widgetPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -95,7 +95,7 @@ func (s *Server) matterPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "matter", "Workflow", &m, map[string]any{
+	s.screen(w, r, v, "matter", layoutMatter, "Workflow", &m, map[string]any{
 		"Drafts": drafts, "Applications": apps, "Steps": steps, "Milestones": milestones, "Selected": selected, "Templates": templates,
 	})
 }
@@ -125,7 +125,7 @@ func (s *Server) templatesPage(w http.ResponseWriter, r *http.Request, v viewer)
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "templates", "Workflow templates", nil, map[string]any{"Templates": list, "Areas": areaList(areas), "Status": r.URL.Query().Get("status")})
+	s.screen(w, r, v, "templates", layoutTemplates, "Workflow templates", nil, map[string]any{"Templates": list, "Areas": areaList(areas), "Status": r.URL.Query().Get("status")})
 }
 
 func (s *Server) newTemplatePage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -148,7 +148,7 @@ func (s *Server) templatePage(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "template", view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas), "Events": triggerEvents})
+	s.screen(w, r, v, "template", layoutTemplate, view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas), "Events": triggerEvents})
 }
 
 func (s *Server) quickTaskPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -168,7 +168,7 @@ func (s *Server) quickTaskPage(w http.ResponseWriter, r *http.Request, v viewer)
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "quick", "New task", nil, map[string]any{"Matters": page.Data, "Users": users, "Q": r.URL.Query().Get("q"), "MatterID": r.URL.Query().Get("matter_id")})
+	s.screen(w, r, v, "quick", layoutQuick, "New task", nil, map[string]any{"Matters": page.Data, "Users": users, "Q": r.URL.Query().Get("q"), "MatterID": r.URL.Query().Get("matter_id")})
 }
 
 func (s *Server) searchPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -178,5 +178,5 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "search", "Tasks", nil, map[string]any{"Tasks": list, "Q": q})
+	s.screen(w, r, v, "search", layoutSearch, "Tasks", nil, map[string]any{"Tasks": list, "Q": q})
 }

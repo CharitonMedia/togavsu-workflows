@@ -2,7 +2,7 @@
 # messages, applied to a matter by hand or by trigger, plus the firm's tasks.
 id: workflows
 name: Workflows
-version: "1.0.1"
+version: "1.0.2"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-workflows
 license: Same as Togavsu
@@ -100,6 +100,69 @@ sidebar:
     section: litigation
     icon: file
     order: 240
+layout_pages:
+  - id: tasks
+    title: Tasks
+    panels:
+      - id: filters
+        title: Filters
+      - id: list
+        title: Task list
+      - id: runs
+        title: Failed workflow runs
+  - id: matter
+    title: Matter workflow
+    panels:
+      - id: actions
+        title: Add a task
+      - id: apply
+        title: Apply workflow
+      - id: applied
+        title: Applied workflows
+      - id: milestones
+        title: Milestones
+      - id: steps
+        title: Steps
+      - id: messages
+        title: Messages
+  - id: templates
+    title: Workflow templates
+    panels:
+      - id: actions
+        title: New template
+      - id: filters
+        title: Filters
+      - id: list
+        title: Templates
+  - id: template
+    title: Workflow template
+    panels:
+      - id: details
+        title: Name and status
+      - id: versions
+        title: Versions
+      - id: milestones
+        title: Milestones
+      - id: steps
+        title: Steps
+      - id: triggers
+        title: Triggers
+  - id: quick
+    title: New task
+    panels:
+      - id: find
+        title: Find a matter
+      - id: matters
+        title: Matters
+      - id: task
+        title: Task details
+  - id: search
+    title: Task search
+    panels:
+      - id: search
+        title: Search
+      - id: results
+        title: Results
 help:
   heading: Workflows
   pages:
@@ -113,6 +176,10 @@ help:
 
         **Where it is:** the home **Tasks** tab, the matter **Workflow** tab, and admin
         **Workflow templates**.
+
+        Each Workflows screen can be arranged with Customize: move or hide panels and save
+        setups. Agents read and change a screen's layout with GET and PUT
+        `/api/v1/me/layout?page=m.workflows.<page>`.
 
         The JSON endpoints under `/m/workflows/api/` are listed on the
         **Agent endpoints** page.

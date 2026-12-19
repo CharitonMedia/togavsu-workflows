@@ -18,3 +18,6 @@ body.widget { padding: 8px; }
 body.widget ul { margin: 0; padding-left: 1rem; }
 .matter { color: #5c564c; margin-top: 0; }
 
+/* Screen layouts: panels in the viewer's order, with the core's setup bar. */
+main:has(.matter-grid) { max-width: 72rem; }
+.panel-head h2 { margin-top: 0; }

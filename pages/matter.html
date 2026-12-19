@@ -1,27 +1,21 @@
 {{define "matter"}}{{template "head" .}}
-{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}
-<p class="actions"><a href="{{link $c "/matter/add-task" "matter_id" $m.ID}}">Add task</a></p>
-
-<details open><summary>Apply workflow</summary>
-<form method="post" action="{{prefix}}/api/matters/{{$m.ID}}/apply"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{template "layout" .Layout}}
+{{template "foot" .}}{{end}}
+{{define "matter.actions"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}<p class="actions"><a href="{{link $c "/matter/add-task" "matter_id" $m.ID}}">Add task</a></p>{{end}}
+{{define "matter.apply"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}<form method="post" action="{{prefix}}/api/matters/{{$m.ID}}/apply"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}">
 <label>Template <select name="template_id" required>
 <option value="">Choose…</option>
 {{range $d.Templates}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 </select></label>
 <button>Apply</button>
-</form></details>
-
-<h2>Applied workflows</h2>
-{{if not $d.Applications}}<p>None yet.</p>{{else}}
+</form>{{end}}
+{{define "matter.applied"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{if not $d.Applications}}<p>None yet.</p>{{else}}
 <ul>{{range $d.Applications}}
 <li>{{if eq .ID $d.Selected}}<strong>{{.TemplateName}}</strong>{{else}}<a href="{{link $c "/matter" "matter_id" $m.ID "application_id" .ID}}">{{.TemplateName}}</a>{{end}}
  <small class="muted">{{date .AppliedAt}}</small></li>
-{{end}}</ul>{{end}}
-
-{{if $d.Selected}}
-<h2>Milestones</h2>
-{{if not $d.Milestones}}<p>No milestones.</p>{{else}}
+{{end}}</ul>{{end}}{{end}}
+{{define "matter.milestones"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{if $d.Selected}}{{if not $d.Milestones}}<p>No milestones.</p>{{else}}
 <table><thead><tr><th>Name</th><th>Date</th><th></th></tr></thead><tbody>
 {{range $d.Milestones}}<tr>
 <td>{{.Name}} <code>{{.MilestoneKey}}</code></td>
@@ -31,10 +25,8 @@
 <input type="date" name="occurs_on" value="{{with .OccursOn}}{{.}}{{end}}" required>
 <button>Move</button></form></td>
 </tr>{{end}}
-</tbody></table>{{end}}
-
-<h2>Steps</h2>
-{{if hasHint $d.Steps}}<p class="error">Install the documents module</p>{{end}}
+</tbody></table>{{end}}{{end}}{{end}}
+{{define "matter.steps"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{if $d.Selected}}{{if hasHint $d.Steps}}<p class="error">Install the documents module</p>{{end}}
 {{if not $d.Steps}}<p>No steps.</p>{{else}}
 <table><thead><tr><th>Step</th><th>Kind</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
 {{range $d.Steps}}<tr>
@@ -47,18 +39,15 @@
 <input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}&application_id={{$d.Selected}}">
 <button>Retry</button></form>{{end}}</td>
 </tr>{{end}}
-</tbody></table>{{end}}
-{{end}}
-<h2>Messages</h2>
-{{range $d.Drafts}}
+</tbody></table>{{end}}{{end}}{{end}}
+{{define "matter.messages"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{range $d.Drafts}}
 <article><h3>{{.Subject}} <small>{{.Status}}</small></h3>
 <p>{{.Body}}</p>{{if .ErrorMessage}}<p class="error">{{.ErrorMessage}}</p>{{end}}
 {{if or (eq .Status "draft") (eq .Status "failed")}}
 <form method="post" action="{{prefix}}/api/message-drafts/{{.ID}}/send"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}">
 <button>Send</button></form>{{end}}</article>
-{{else}}<p>No messages.</p>{{end}}
-{{template "foot" .}}{{end}}
+{{else}}<p>No messages.</p>{{end}}{{end}}
 
 {{define "add_task"}}{{template "head" .}}
 {{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}
@@ -75,9 +64,12 @@
 {{template "foot" .}}{{end}}
 
 {{define "quick"}}{{template "head" .}}
-{{$c := .Context}}{{$d := .Data}}
-{{if $d.MatterID}}
-<form method="post" action="{{prefix}}/api/tasks"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{template "layout" .Layout}}
+{{template "foot" .}}{{end}}
+{{define "quick.find"}}{{$c := .Context}}{{$d := .Data}}{{if not $d.MatterID}}<form method="get" action="{{prefix}}/quick/task">{{template "ctx" $c}}
+<input type="search" name="q" value="{{$d.Q}}" placeholder="Find a matter" aria-label="Find a matter"><button>Find</button></form>{{end}}{{end}}
+{{define "quick.matters"}}{{$c := .Context}}{{$d := .Data}}{{if not $d.MatterID}}{{range $d.Matters}}<p><a href="{{link $c "/quick/task" "matter_id" .ID}}">{{.Number}} {{.Name}}</a></p>{{else}}<p>No matters found.</p>{{end}}{{end}}{{end}}
+{{define "quick.task"}}{{$c := .Context}}{{$d := .Data}}{{if $d.MatterID}}<form method="post" action="{{prefix}}/api/tasks"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/tasks">
 <input type="hidden" name="matter_id" value="{{$d.MatterID}}">
 <label>Title <input name="title" required></label>
@@ -86,10 +78,4 @@
 </select></label>
 <label>Due <input type="date" name="due_on"></label>
 <button>Save task</button>
-</form>
-{{else}}
-<form method="get" action="{{prefix}}/quick/task">{{template "ctx" $c}}
-<input type="search" name="q" value="{{$d.Q}}" placeholder="Find a matter" aria-label="Find a matter"><button>Find</button></form>
-{{range $d.Matters}}<p><a href="{{link $c "/quick/task" "matter_id" .ID}}">{{.Number}} {{.Name}}</a></p>{{else}}<p>No matters found.</p>{{end}}
-{{end}}
-{{template "foot" .}}{{end}}
+</form>{{end}}{{end}}

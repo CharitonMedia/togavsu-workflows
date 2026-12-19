@@ -1,6 +1,7 @@
 {{define "tasks"}}{{template "head" .}}
-{{$c := .Context}}{{$d := .Data}}
-<form method="get" action="{{prefix}}/tasks" class="filters">
+{{template "layout" .Layout}}
+{{template "foot" .}}{{end}}
+{{define "tasks.filters"}}{{$c := .Context}}{{$d := .Data}}<form method="get" action="{{prefix}}/tasks" class="filters">
 {{template "ctx" $c}}
 <select name="scope" aria-label="Scope">
 <option value="mine"{{if eq $d.Scope "mine"}} selected{{end}}>My tasks</option>
@@ -14,8 +15,8 @@
 </select>
 <input type="search" name="q" value="{{$d.Q}}" placeholder="Search title" aria-label="Search">
 <button>Filter</button>
-</form>
-{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}
+</form>{{end}}
+{{define "tasks.list"}}{{$c := .Context}}{{$d := .Data}}{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}
 <table><thead><tr><th>Title</th><th>Matter</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
 {{range $d.Tasks}}<tr>
 <td>{{.Title}}</td>
@@ -28,12 +29,10 @@
 <input type="hidden" name="status" value="done"><button>Done</button></form>
 {{end}}</td>
 </tr>{{end}}
-</tbody></table>{{end}}
-<h2>Failed workflow runs</h2>
-{{range $d.Runs}}{{if or (eq .Result "failed") (eq .Result "unresolved")}}
+</tbody></table>{{end}}{{end}}
+{{define "tasks.runs"}}{{$d := .Data}}{{$failed := false}}{{range $d.Runs}}{{if or (eq .Result "failed") (eq .Result "unresolved")}}{{$failed = true}}
 <p><strong>{{.Result}}</strong> {{.EventAction}} — {{.ErrorMessage}}</p>
-{{end}}{{end}}
-{{template "foot" .}}{{end}}
+{{end}}{{end}}{{if not $failed}}<p class="muted">No failed workflow runs.</p>{{end}}{{end}}
 
 {{define "widget"}}<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>My tasks</title>
@@ -49,10 +48,10 @@
 </body></html>{{end}}
 
 {{define "search"}}{{template "head" .}}
-{{$c := .Context}}{{$d := .Data}}
-<form method="get" action="{{prefix}}/search">{{template "ctx" $c}}
-<input type="search" name="q" value="{{$d.Q}}" placeholder="Search tasks" aria-label="Search tasks"><button>Search</button></form>
-{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}<ul>
-{{range $d.Tasks}}<li>{{.Title}} <small class="muted">{{.MatterNumber}} {{.MatterName}}</small> <span class="tag">{{.Status}}</span></li>{{end}}
-</ul>{{end}}
+{{template "layout" .Layout}}
 {{template "foot" .}}{{end}}
+{{define "search.search"}}{{$c := .Context}}{{$d := .Data}}<form method="get" action="{{prefix}}/search">{{template "ctx" $c}}
+<input type="search" name="q" value="{{$d.Q}}" placeholder="Search tasks" aria-label="Search tasks"><button>Search</button></form>{{end}}
+{{define "search.results"}}{{$d := .Data}}{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}<ul>
+{{range $d.Tasks}}<li>{{.Title}} <small class="muted">{{.MatterNumber}} {{.MatterName}}</small> <span class="tag">{{.Status}}</span></li>{{end}}
+</ul>{{end}}{{end}}
