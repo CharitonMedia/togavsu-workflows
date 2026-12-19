@@ -36,9 +36,8 @@ func eventPayload(id, action, record, matter string) string {
 
 func TestFailedEventRedeliveryAndAttemptCap(t *testing.T) {
 	k := installed(t)
-	w := k.world()
-	k.Wall(w.Matter, k.Attorney)
-	payload := eventPayload("unreadable-matter", "matter.updated", w.Matter, w.Matter)
+	const missing = "00000000-0000-7000-8000-000000000098"
+	payload := eventPayload("unreadable-matter", "matter.updated", missing, missing)
 	for attempt := 1; attempt <= workflows.EventAttemptLimit; attempt++ {
 		status := k.postEvent(payload)
 		if attempt < workflows.EventAttemptLimit && status < 500 {
@@ -59,8 +58,7 @@ func TestFailedEventRedeliveryAndAttemptCap(t *testing.T) {
 			t.Fatalf("state %q", state)
 		}
 	}
-	k.want(k.do(coretest.Attorney, "GET", "/api/runs", "", nil), http.StatusOK)
-	runs := k.want(k.do(coretest.Attorney, "GET", "/api/runs?matter_id="+w.Matter, "", nil), http.StatusOK)
+	runs := k.want(k.do(coretest.Attorney, "GET", "/api/runs", "", nil), http.StatusOK)
 	if !strings.Contains(runs.Body, `"result":"failed"`) {
 		t.Fatalf("failed event not shown: %s", runs.Body)
 	}
@@ -74,26 +72,24 @@ func TestFailedEventRedeliveryAndAttemptCap(t *testing.T) {
 	if n := k.moduleCount(`SELECT attempts FROM received_events WHERE event_id=$1`, "unreadable-matter"); n != workflows.EventAttemptLimit {
 		t.Fatalf("terminal event attempted again: %d", n)
 	}
-	if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id=$1`, w.Matter); n != 0 {
+	if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id=$1`, missing); n != 0 {
 		t.Fatalf("unreadable event applied %d workflows", n)
 	}
 }
 
-func TestWalledMilestoneMoveRefusesStaffAndNeverCompletesDeadline(t *testing.T) {
+func TestStaffMilestoneMoveKeepsDeadlineOpen(t *testing.T) {
 	k := installed(t)
 	w := k.worldOpened("2026-03-02")
-	tm := k.createTemplate(coretest.Admin, "Walled deadlines")
+	tm := k.createTemplate(coretest.Admin, "Firm deadlines")
 	k.addMilestone(coretest.Admin, tm.ID, "matter_opened", "Matter opened", 0)
 	k.addStep(coretest.Admin, tm.ID, map[string]any{"kind": "deadline", "title": "Sample deadline", "milestone_key": "matter_opened", "offset_days": 1, "offset_unit": "calendar", "assignee_rule": "responsible_attorney", "position": 0})
-	k.Wall(w.Matter, k.Attorney)
 	app := k.applyWorkflow(coretest.Attorney, w.Matter, tm.ID)
 	step := stepByKind(k.applicationSteps(coretest.Attorney, w.Matter, app.ID), "deadline")
 	path := "/api/applications/" + app.ID + "/milestones/matter_opened/move"
-	k.want(k.do(coretest.Staff, "POST", path, "", map[string]string{"occurs_on": "2026-03-05"}), http.StatusNotFound)
-	k.want(k.do(coretest.Attorney, "POST", path, w.Matter, map[string]string{"occurs_on": "2026-03-05"}), http.StatusOK)
-	payload := eventPayload("walled-deadline-update", "deadline.updated", step.DeadlineID, w.Matter)
-	if status := k.postEvent(payload); status < 500 {
-		t.Fatalf("unreadable deadline acknowledged: %d", status)
+	k.want(k.do(coretest.Staff, "POST", path, w.Matter, map[string]string{"occurs_on": "2026-03-05"}), http.StatusOK)
+	payload := eventPayload("firm-deadline-update", "deadline.updated", step.DeadlineID, w.Matter)
+	if status := k.postEvent(payload); status != http.StatusOK {
+		t.Fatalf("deadline update delivery: %d", status)
 	}
 	after := stepByKind(k.applicationSteps(coretest.Attorney, w.Matter, app.ID), "deadline")
 	if after.Status != "open" || after.DueOn != "2026-03-06" {
@@ -101,11 +97,12 @@ func TestWalledMilestoneMoveRefusesStaffAndNeverCompletesDeadline(t *testing.T) 
 	}
 }
 
-func TestRunsWallFilterBeforePageLimit(t *testing.T) {
+func TestRunsPageLimitCoversEveryMatter(t *testing.T) {
 	k := installed(t)
+	w := k.world()
 	db := k.ModuleDB("workflows")
 	for i := 0; i < 60; i++ {
-		for _, mid := range []string{k.Open, k.Walled} {
+		for _, mid := range []string{k.Open, w.Matter} {
 			if _, err := db.Exec(`INSERT INTO runs(id,matter_id,result,started_at,finished_at) VALUES ($1,$2,'failed',$3,$3)`, fmt.Sprintf("run-%s-%d", mid, i), mid, time.Now().Add(time.Duration(i)*time.Second)); err != nil {
 				t.Fatal(err)
 			}
@@ -117,10 +114,15 @@ func TestRunsWallFilterBeforePageLimit(t *testing.T) {
 	if len(out.Data) != 7 {
 		t.Fatalf("runs page size=%d want 7", len(out.Data))
 	}
+	seen := map[any]bool{}
 	for _, run := range out.Data {
-		if run["matter_id"] != k.Open {
-			t.Fatalf("wall leak: %+v", run)
+		if run["matter_id"] != k.Open && run["matter_id"] != w.Matter {
+			t.Fatalf("unexpected run: %+v", run)
 		}
+		seen[run["matter_id"]] = true
+	}
+	if !seen[k.Open] || !seen[w.Matter] {
+		t.Fatalf("staff page left out a matter's runs: %+v", out.Data)
 	}
 }
 
@@ -433,7 +435,6 @@ func TestScheduledRemindersUseFirmDateAndRetryFailures(t *testing.T) {
 	k.setModuleSetting("task_reminder_poll_seconds", "1")
 	task := k.createTask(coretest.Attorney, w.Matter, "Review Sample matter", k.Attorney.ID, "2026-11-18")
 	future := k.createTask(coretest.Attorney, w.Matter, "Review tomorrow", k.Attorney.ID, "2026-11-19")
-	walled := k.createTask(coretest.Attorney, k.Walled, "Walled Sample reminder", k.Attorney.ID, "2026-11-18")
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); k.server.RunReminders(ctx) }()
@@ -459,9 +460,6 @@ func TestScheduledRemindersUseFirmDateAndRetryFailures(t *testing.T) {
 	}
 	if n := k.moduleCount(`SELECT count(*) FROM firm_tasks WHERE id=$1 AND reminded_at IS NOT NULL`, future.ID); n != 0 {
 		t.Fatal("next firm date sent too early")
-	}
-	if n := k.moduleCount(`SELECT count(*) FROM firm_tasks WHERE id=$1 AND reminded_at IS NOT NULL`, walled.ID); n != 0 {
-		t.Fatal("unreadable walled matter was reminded")
 	}
 	if !strings.Contains(k.logs.String(), "task reminders unresolved; retrying") {
 		t.Fatal("reminder failure not logged")
@@ -645,12 +643,11 @@ func TestMessageRoleChecksRejectInvalidRole(t *testing.T) {
 
 func TestLegacyFailedEventReentersBoundedRetry(t *testing.T) {
 	k := installed(t)
-	w := k.world()
-	k.Wall(w.Matter, k.Attorney)
-	if _, err := k.ModuleDB(workflows.ID).Exec(`INSERT INTO received_events(event_id,action,record_id,matter_id,status,received_at) VALUES ('legacy-failure','matter.updated',$1,$1,'failed',$2)`, w.Matter, time.Now()); err != nil {
+	const missing = "00000000-0000-7000-8000-000000000097"
+	if _, err := k.ModuleDB(workflows.ID).Exec(`INSERT INTO received_events(event_id,action,record_id,matter_id,status,received_at) VALUES ('legacy-failure','matter.updated',$1,$1,'failed',$2)`, missing, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if status := k.postEvent(eventPayload("legacy-failure", "matter.updated", w.Matter, w.Matter)); status != http.StatusInternalServerError {
+	if status := k.postEvent(eventPayload("legacy-failure", "matter.updated", missing, missing)); status != http.StatusInternalServerError {
 		t.Fatalf("legacy failed event not retried: %d", status)
 	}
 	if n := k.moduleCount(`SELECT attempts FROM received_events WHERE event_id='legacy-failure' AND status='unresolved'`); n != 1 {

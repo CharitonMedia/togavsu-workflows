@@ -10,162 +10,93 @@ import (
 	"github.com/CharitonMedia/togavsu/pkg/modulekit/coretest"
 )
 
-// MOD-WFL-07 A walled matter's tasks never show to a user outside the wall, on the
-// tasks tab, widget or search.
-func TestMODWFL07WalledMatterTasksHidden(t *testing.T) {
+// MOD-WFL-07 Every firm user sees every matter's tasks on the tasks tab, widget and
+// search; a client sees no task on a matter that isn't theirs.
+func TestMODWFL07FirmUsersSeeEveryMattersTasks(t *testing.T) {
 	k := installed(t)
 	k.needs("CORE-30")
 	w := k.world()
 
-	// Wall the synthetic matter to the attorney only; staff (and admin) are outside.
-	k.Wall(w.Matter, k.Attorney)
-
-	secretTitle := "Walled Sample v. Placeholder task"
+	sampleTitle := "Sample v. Placeholder firm task"
 	openTitle := "Open Estate task"
 
-	// Task on the walled matter (attorney creates).
-	walledTask := k.createTask(coretest.Attorney, w.Matter, secretTitle, k.Attorney.ID, time.Now().UTC().Format(time.DateOnly))
-	if walledTask.ID == "" {
-		t.Fatal("empty walled task id")
+	// Task on the synthetic matter (attorney creates).
+	sampleTask := k.createTask(coretest.Attorney, w.Matter, sampleTitle, k.Attorney.ID, time.Now().UTC().Format(time.DateOnly))
+	if sampleTask.ID == "" {
+		t.Fatal("empty task id")
 	}
 
-	// Task on an open matter staff can see (coretest.Open).
+	// Task on the open matter (coretest.Open).
 	_ = k.createTask(coretest.Attorney, k.Open, openTitle, k.Staff.ID, time.Now().UTC().Format(time.DateOnly))
 
-	tm := k.createTemplate(coretest.Admin, "Walled workflow")
+	tm := k.createTemplate(coretest.Admin, "Firm workflow")
 	k.addMilestone(coretest.Admin, tm.ID, "matter_opened", "Matter opened", 0)
 	k.addStep(coretest.Admin, tm.ID, map[string]any{
-		"kind": "task", "title": "Walled workflow task", "milestone_key": "matter_opened",
+		"kind": "task", "title": "Firm workflow task", "milestone_key": "matter_opened",
 		"offset_days": 0, "offset_unit": "calendar", "assignee_rule": "responsible_attorney",
 		"position": 0,
 	})
 	app := k.applyWorkflow(coretest.Attorney, w.Matter, tm.ID)
 
-	// Staff: tasks tab / API must omit the walled matter's task and keep the open one.
-	staffTasks := k.listTasks(coretest.Staff, "")
-	if tasksMention(staffTasks, w.Matter, secretTitle) {
-		t.Fatalf("staff tasks API leaked walled matter: %+v", staffTasks)
-	}
-	if !tasksMention(staffTasks, k.Open, openTitle) {
-		t.Fatalf("staff tasks API missing open matter task: %+v", staffTasks)
-	}
-
-	tab := k.want(k.do(coretest.Staff, "GET", "/tasks", "", nil), http.StatusOK)
-	if strings.Contains(tab.Body, secretTitle) || strings.Contains(tab.Body, w.Matter) {
-		t.Fatalf("staff tasks tab leaked walled matter:\n%s", tab.Body)
-	}
-	if !strings.Contains(tab.Body, openTitle) {
-		t.Fatalf("staff tasks tab missing open task:\n%s", tab.Body)
-	}
-
-	// Widget.
-	widgetAPI := k.widgetTasks(coretest.Staff)
-	if tasksMention(widgetAPI, w.Matter, secretTitle) {
-		t.Fatalf("staff widget API leaked walled matter: %+v", widgetAPI)
-	}
-	widgetPage := k.want(k.do(coretest.Staff, "GET", "/widget/my-tasks", "", nil), http.StatusOK)
-	if strings.Contains(widgetPage.Body, secretTitle) {
-		t.Fatalf("staff widget page leaked walled matter:\n%s", widgetPage.Body)
-	}
-
-	// Search.
-	searchAPI := k.searchTasks(coretest.Staff, "Walled")
-	if tasksMention(searchAPI, w.Matter, secretTitle) {
-		t.Fatalf("staff search API leaked walled matter: %+v", searchAPI)
-	}
-	searchPage := k.want(k.do(coretest.Staff, "GET", "/search?q=Walled", "", nil), http.StatusOK)
-	if strings.Contains(searchPage.Body, secretTitle) {
-		t.Fatalf("staff search page leaked walled matter:\n%s", searchPage.Body)
-	}
-
-	// Get-by-id, steps and milestones for staff are not_found (context on an open matter).
-	if r := k.do(coretest.Staff, "GET", "/api/tasks/"+walledTask.ID, k.Open, nil); r.Code != http.StatusNotFound {
-		t.Fatalf("staff get task %d, want 404: %s", r.Code, r.Body)
-	}
-	if r := k.do(coretest.Staff, "GET", "/api/applications/"+app.ID+"/steps", k.Open, nil); r.Code != http.StatusNotFound {
-		t.Fatalf("staff list steps %d, want 404: %s", r.Code, r.Body)
-	}
-	if r := k.do(coretest.Staff, "GET", "/api/applications/"+app.ID+"/milestones", k.Open, nil); r.Code != http.StatusNotFound {
-		t.Fatalf("staff list milestones %d, want 404: %s", r.Code, r.Body)
-	}
-	if r := k.do(coretest.Staff, "GET", "/api/runs", "", nil); r.Code == http.StatusOK {
-		var out listResp[map[string]any]
-		_ = json.Unmarshal([]byte(r.Body), &out)
-		for _, row := range out.Data {
-			if mid, _ := row["matter_id"].(string); mid == w.Matter {
-				t.Fatalf("staff runs leaked walled matter: %+v", row)
-			}
-			if aid, _ := row["application_id"].(string); aid == app.ID {
-				t.Fatalf("staff runs leaked walled application: %+v", row)
-			}
+	// Staff, attorney and admin see both matters' tasks on every surface.
+	for _, who := range []string{coretest.Staff, coretest.Attorney, coretest.Admin} {
+		tasks := k.listTasks(who, "")
+		if !tasksMention(tasks, w.Matter, sampleTitle) || !tasksMention(tasks, k.Open, openTitle) {
+			t.Fatalf("%s tasks API missing a firm task: %+v", who, tasks)
+		}
+		tab := k.want(k.do(who, "GET", "/tasks?scope=team", "", nil), http.StatusOK)
+		if !strings.Contains(tab.Body, sampleTitle) || !strings.Contains(tab.Body, openTitle) {
+			t.Fatalf("%s tasks tab missing a firm task:\n%s", who, tab.Body)
+		}
+		if !tasksMention(k.searchTasks(who, "Sample"), w.Matter, sampleTitle) {
+			t.Fatalf("%s search missing the firm task", who)
+		}
+		searchPage := k.want(k.do(who, "GET", "/search?q=Sample", "", nil), http.StatusOK)
+		if !strings.Contains(searchPage.Body, sampleTitle) {
+			t.Fatalf("%s search page missing the firm task:\n%s", who, searchPage.Body)
+		}
+		if r := k.do(who, "GET", "/api/tasks/"+sampleTask.ID, k.Open, nil); r.Code != http.StatusOK {
+			t.Fatalf("%s get task %d, want 200: %s", who, r.Code, r.Body)
+		}
+		if r := k.do(who, "GET", "/api/applications/"+app.ID+"/steps", k.Open, nil); r.Code != http.StatusOK {
+			t.Fatalf("%s list steps %d, want 200: %s", who, r.Code, r.Body)
 		}
 	}
-
-	// Accountant (and client when the core issues a context token): wall refusals on get-by-id.
-	for _, who := range []string{coretest.Accountant, coretest.ClientRole} {
-		matter := ""
-		if who == coretest.ClientRole {
-			matter = k.Open
-		}
-		tok := k.ctx(who, matter)
-		if tok == "" {
-			t.Fatalf("core issued %s no context token", who)
-		}
-		u := k.As(who)
-		if r := k.doTok(u, tok, "GET", "/api/tasks/"+walledTask.ID, nil); r.Code != http.StatusNotFound {
-			t.Fatalf("%s get task %d, want 404", who, r.Code)
-		}
-		if r := k.doTok(u, tok, "GET", "/api/applications/"+app.ID+"/steps", nil); r.Code != http.StatusNotFound {
-			t.Fatalf("%s list steps %d, want 404", who, r.Code)
-		}
+	if r := k.Staff.Do("GET", "/modules/workflows/tabs/matter-workflow?matter_id="+w.Matter, nil); r.Code != http.StatusOK {
+		t.Fatalf("staff matter workflow tab %d, want 200: %s", r.Code, r.Body)
+	}
+	// The widget lists the viewer's tasks: the attorney's task on the synthetic matter.
+	if !tasksMention(k.widgetTasks(coretest.Attorney), w.Matter, sampleTitle) {
+		t.Fatal("attorney widget missing the task")
+	}
+	widgetPage := k.want(k.do(coretest.Attorney, "GET", "/widget/my-tasks", "", nil), http.StatusOK)
+	if !strings.Contains(widgetPage.Body, sampleTitle) {
+		t.Fatalf("attorney widget page missing the task:\n%s", widgetPage.Body)
 	}
 
-	// Attorney inside the wall still sees it on all three surfaces.
-	if !tasksMention(k.listTasks(coretest.Attorney, ""), w.Matter, secretTitle) {
-		t.Fatal("attorney tasks API missing walled task")
+	// A client signed in on the open matter can't read a task or steps on another matter.
+	tok := k.ctx(coretest.ClientRole, k.Open)
+	if tok == "" {
+		t.Fatal("core issued the client no context token")
 	}
-	attTab := k.want(k.do(coretest.Attorney, "GET", "/tasks", "", nil), http.StatusOK)
-	if !strings.Contains(attTab.Body, secretTitle) {
-		t.Fatalf("attorney tasks tab missing walled task:\n%s", attTab.Body)
+	u := k.As(coretest.ClientRole)
+	if r := k.doTok(u, tok, "GET", "/api/tasks/"+sampleTask.ID, nil); r.Code != http.StatusNotFound {
+		t.Fatalf("client get task %d, want 404", r.Code)
 	}
-	if !tasksMention(k.widgetTasks(coretest.Attorney), w.Matter, secretTitle) {
-		t.Fatal("attorney widget missing walled task")
-	}
-	if !tasksMention(k.searchTasks(coretest.Attorney, "Walled"), w.Matter, secretTitle) {
-		t.Fatal("attorney search missing walled task")
-	}
-
-	// Matter Workflow tab for staff on the walled matter is not_found.
-	if r := k.Staff.Do("GET", "/modules/workflows/tabs/matter-workflow?matter_id="+w.Matter, nil); r.Code != http.StatusNotFound {
-		t.Fatalf("staff matter workflow tab %d, want 404: %s", r.Code, r.Body)
-	}
-	// Staff may get no context token for a walled matter; when they do, module paths stay 404.
-	if tok := k.ctx(coretest.Staff, w.Matter); tok != "" {
-		if r := k.doTok(k.Staff, tok, "GET", "/matter?matter_id="+w.Matter, nil); r.Code != http.StatusNotFound {
-			t.Fatalf("staff matter page with context %d, want 404", r.Code)
-		}
-		if r := k.doTok(k.Staff, tok, "GET", "/api/tasks?matter_id="+w.Matter, nil); r.Code != http.StatusNotFound && tasksMention(decodeTasks(t, r), w.Matter, secretTitle) {
-			t.Fatalf("staff filtered tasks leaked wall: %d %s", r.Code, r.Body)
-		}
-	}
-	// Firm-wide staff context still must not leak the walled task via matter_id filter.
-	if tok := k.ctx(coretest.Staff, ""); tok == "" {
-		t.Fatal("staff firm context token missing")
-	} else if r := k.doTok(k.Staff, tok, "GET", "/api/tasks?matter_id="+w.Matter, nil); r.Code != http.StatusNotFound && tasksMention(decodeTasks(t, r), w.Matter, secretTitle) {
-		t.Fatalf("staff firm context leaked walled tasks: %d %s", r.Code, r.Body)
+	if r := k.doTok(u, tok, "GET", "/api/applications/"+app.ID+"/steps", nil); r.Code != http.StatusNotFound {
+		t.Fatalf("client list steps %d, want 404", r.Code)
 	}
 }
 
-// Failure: staff cannot create a task on a walled matter.
-func TestMODWFL07StaffCannotCreateOnWalled(t *testing.T) {
+// Staff create a task on any matter.
+func TestMODWFL07StaffCreateOnAnyMatter(t *testing.T) {
 	k := installed(t)
 	w := k.world()
-	k.Wall(w.Matter, k.Attorney)
 	r := k.do(coretest.Staff, "POST", "/api/tasks", w.Matter, map[string]any{
-		"matter_id": w.Matter, "title": "Should fail", "assignee_user_id": k.Staff.ID,
+		"matter_id": w.Matter, "title": "Staff task", "assignee_user_id": k.Staff.ID,
 	})
-	if r.Code < 400 {
-		t.Fatalf("staff created task on walled matter: %d %s", r.Code, r.Body)
+	if r.Code >= 400 {
+		t.Fatalf("staff could not create a task: %d %s", r.Code, r.Body)
 	}
 }
 
