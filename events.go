@@ -454,7 +454,7 @@ func strPtrOrNil(s string) *string {
 }
 
 // syncDeadlineDone completes steps only after reading a done deadline and its
-// matter. A missing record is unresolved, including every walled matter.
+// matter. A missing record is unresolved.
 func (s *Server) syncDeadlineDone(ctx context.Context, deadlineID, matterID string) error {
 	var needed bool
 	if err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM applied_steps WHERE deadline_id=$1 AND (status='open'
@@ -580,7 +580,7 @@ AND reminder_failed_version IS DISTINCT FROM updated_at`, until.Format(time.Date
 		}
 		if _, err := s.getMatter(ctx, "", r.Matter); err != nil {
 			if isStatus(err, http.StatusForbidden) || isStatus(err, http.StatusNotFound) {
-				// A walled or deleted matter waits for a task edit, including across
+				// An unreadable or deleted matter waits for a task edit, including across
 				// restarts. Other read failures remain eligible for the next poll.
 				if _, recordErr := s.c.DB.ExecContext(ctx, `UPDATE firm_tasks SET reminder_failed_version=$2, reminder_error=$3 WHERE id=$1 AND updated_at=$2`, r.ID, r.Updated, truncateErr(err)); recordErr != nil {
 					firstErr = errors.Join(firstErr, recordErr)

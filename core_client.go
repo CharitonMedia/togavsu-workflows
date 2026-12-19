@@ -13,7 +13,7 @@ import (
 )
 
 // Core API client. Every call carries the module token; a viewer-triggered call also
-// carries that viewer's context token so walls apply (MOD-WFL-07).
+// carries that viewer's context token so the core's access rules apply (MOD-WFL-07).
 
 func success(code int) bool { return code >= http.StatusOK && code < http.StatusMultipleChoices }
 
@@ -148,7 +148,7 @@ func (s *Server) directoryUsers(ctx context.Context, tok string) ([]dirUser, err
 }
 
 // matterAccessible reports whether the viewer may see the matter. A core not_found
-// means outside the wall (MOD-WFL-07).
+// means the viewer may not, as for a client off the matter (MOD-WFL-07).
 func (s *Server) matterAccessible(ctx context.Context, tok, matterID string) bool {
 	_, err := s.getMatter(ctx, tok, matterID)
 	if err == nil {
@@ -157,11 +157,11 @@ func (s *Server) matterAccessible(ctx context.Context, tok, matterID string) boo
 	if isStatus(err, http.StatusNotFound) || isStatus(err, http.StatusForbidden) {
 		return false
 	}
-	// On core failure, omit rather than leak a walled matter.
+	// On core failure, omit rather than show a matter the core did not confirm.
 	return false
 }
 
-// accessibleMatters is one batched wall lookup: every matter the viewer may see.
+// accessibleMatters is one batched matter lookup: every matter the viewer may see.
 // The pinned listMatter API has q/status/practice filters, but no id-set filter.
 // Omitting status includes closed matters. A matter-specific list uses one get.
 func (s *Server) accessibleMatters(ctx context.Context, tok string, matterIDs ...string) (map[string]coreMatter, error) {
