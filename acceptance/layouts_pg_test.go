@@ -29,7 +29,7 @@ func TestLayoutsStaffArrangeWorkflowScreens(t *testing.T) {
 	pages := k.want(k.Staff.Do(http.MethodGet, "/api/v1/layout-pages", nil), http.StatusOK).Body
 	for _, id := range []string{"tasks", "matter", "templates", "template", "quick", "search"} {
 		if !strings.Contains(pages, `"m.workflows.`+id+`"`) {
-			t.Fatalf("layout pages lack m.workflows.%s: %s", id, pages)
+			t.Fatalf("layout pages lack m.workflows.%s", id)
 		}
 	}
 
@@ -39,23 +39,25 @@ func TestLayoutsStaffArrangeWorkflowScreens(t *testing.T) {
 	}
 	tasks := k.want(k.do(coretest.Staff, http.MethodGet, "/tasks", "", nil), http.StatusOK).Body
 	if got := layoutOrder(tasks); got != "filters list runs" || !strings.Contains(tasks, `id="page-setups"`) {
-		t.Fatalf("tasks panels %q or no setup bar: %s", got, tasks)
+		t.Fatalf("tasks panels %q, setup bar %v", got, strings.Contains(tasks, `id="page-setups"`))
 	}
 	if edit := k.want(k.do(coretest.Staff, http.MethodGet, "/tasks?edit=1", "", nil), http.StatusOK).Body; !strings.Contains(edit, `action="/m/workflows/layout/panel"`) {
-		t.Fatalf("Customize lacks panel buttons: %s", edit)
+		t.Fatalf("Customize lacks panel buttons; drawn %q", layoutOrder(edit))
 	}
 
-	// Staff move the task list above the filters and hide failed runs.
+	// Staff move the task list above the filters and hide failed runs. The form's
+	// context token is the frame's, the same one the address carries.
+	tok := k.ctx(coretest.Staff, "")
 	for _, op := range []url.Values{
 		{"panel": {"list"}, "op": {"up"}, "past": {"filters"}},
 		{"panel": {"runs"}, "op": {"hide"}},
 	} {
-		op.Set("context", k.ctx(coretest.Staff, ""))
+		op.Set("context", tok)
 		op.Set("page", "tasks")
 		op.Set("back", "/m/workflows/tasks")
-		r := k.do(coretest.Staff, http.MethodPost, "/layout/panel", "", op)
+		r := k.doTok(k.As(coretest.Staff), tok, http.MethodPost, "/layout/panel", op)
 		if r.Code != http.StatusSeeOther && r.Code != http.StatusOK || strings.Contains(r.Body, "couldn") {
-			t.Fatalf("layout change answered %d: %s", r.Code, r.Body)
+			t.Fatalf("layout change answered %d", r.Code)
 		}
 	}
 	if got := layoutOrder(k.want(k.do(coretest.Staff, http.MethodGet, "/tasks", "", nil), http.StatusOK).Body); got != "list filters" {
