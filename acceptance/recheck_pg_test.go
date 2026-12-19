@@ -82,16 +82,18 @@ func TestTasksViewRemainsPublished(t *testing.T) {
 	}
 }
 
-// Firm profile and matter reads use the composed core, so the walled task's
-// not_found and reminder suppression are real.
+// The firm profile read uses the composed core; the module's background read of the
+// task's matter answers not_found, so reminder suppression after a read failure is real.
 func TestReminderReadFailureWaitsForTaskChangeAcrossSchedulerRestarts(t *testing.T) {
-	var walled string
+	var unreadable string
 	var reads atomic.Int32
 	var settingsCalls int
 	var cancel context.CancelFunc
 	k := installedWithTransport(t, transportFunc(func(r *http.Request) (*http.Response, error) {
-		if r.Method == "GET" && r.URL.Path == "/api/v1/matters/"+walled && r.Header.Get("X-Togavsu-Context-Token") == "" {
+		if unreadable != "" && r.Method == "GET" && r.URL.Path == "/api/v1/matters/"+unreadable && r.Header.Get("X-Togavsu-Context-Token") == "" {
 			reads.Add(1)
+			return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": {"application/json"}},
+				Body: io.NopCloser(strings.NewReader(`{"code":"not_found","detail":"Not found."}`)), Request: r}, nil
 		}
 		resp, err := http.DefaultTransport.RoundTrip(r)
 		if cancel != nil && r.Method == "GET" && r.URL.Path == "/api/v1/modules/workflows/settings" {
@@ -102,8 +104,9 @@ func TestReminderReadFailureWaitsForTaskChangeAcrossSchedulerRestarts(t *testing
 		}
 		return resp, err
 	}))
-	walled = k.Walled
-	task := k.createTask(coretest.Attorney, walled, "Walled Sample reminder", k.Attorney.ID, "2026-03-02")
+	matter, _ := k.Matter("Estate of Quist", "", nil)
+	task := k.createTask(coretest.Attorney, matter, "Sample reminder", k.Attorney.ID, "2026-03-02")
+	unreadable = matter
 	poll := func() {
 		ctx, stop := context.WithCancel(context.Background())
 		defer stop()
@@ -115,13 +118,13 @@ func TestReminderReadFailureWaitsForTaskChangeAcrossSchedulerRestarts(t *testing
 		poll() // restart the schedule each time; failure state must be durable
 	}
 	if reads.Load() != 1 {
-		t.Fatalf("unchanged walled task read %d times", reads.Load())
+		t.Fatalf("unchanged unreadable task read %d times", reads.Load())
 	}
 	if n := k.moduleCount(`SELECT count(*) FROM firm_tasks WHERE id=$1 AND reminder_failed_version=updated_at AND reminder_error<>'' AND reminded_at IS NULL`, task.ID); n != 1 {
 		t.Fatal("reminder read failure was not recorded against the task revision")
 	}
 	for _, status := range []string{"done", "open"} {
-		k.want(k.do(coretest.Attorney, "PATCH", "/api/tasks/"+task.ID, walled, map[string]string{"status": status}), http.StatusOK)
+		k.want(k.do(coretest.Attorney, "PATCH", "/api/tasks/"+task.ID, matter, map[string]string{"status": status}), http.StatusOK)
 	}
 	poll()
 	poll()
