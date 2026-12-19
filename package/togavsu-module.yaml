@@ -172,9 +172,9 @@ help:
         these calls; a write that carries one also needs the CSRF token the screens use.
 
         The template endpoints are admin only; every other endpoint allows admin,
-        attorney and staff. Staff can send only message drafts assigned to them, and
-        matter walls apply to everyone. The limit on runs is capped by runs_page_limit, and walls
-        filter before pagination. Errors come back as 401 unauthenticated, 404 not found
+        attorney and staff the same way. Anyone of them can send any message draft,
+        whoever it is assigned to, and matter walls apply to everyone. The limit on runs
+        is capped by runs_page_limit, and walls filter before pagination. Errors come back as 401 unauthenticated, 404 not found
         or not allowed, 409 conflict, 422 validation_failed, 502 core_unavailable.
 events:
   - matter.created
