@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 
@@ -79,30 +78,21 @@ type screenLayout struct {
 	Main, Side []layoutPanel
 }
 
-// layoutView reads the viewer's arrangement of page. live is false when the core
-// couldn't answer; the view then holds the declared order and draws no controls.
+// layoutView reads the viewer's arrangement of page through the kit's LayoutViewFor.
+// live is false when the core couldn't answer; the view then holds the declared order
+// and draws no controls. The frame may send the context token as a header, so it goes
+// into the address the view reads; a one-time message never goes back to the forms.
 func (s *Server) layoutView(r *http.Request, v viewer, page string) (modulekit.LayoutView, bool, error) {
-	q := url.Values{}
-	for k, vals := range r.URL.Query() {
-		q[k] = append([]string(nil), vals...)
-	}
-	editing := q.Get(modulekit.EditParam) == "1"
-	notice := q.Get(modulekit.NoticeParam)
-	q.Del(modulekit.EditParam)
-	q.Del(modulekit.NoticeParam)
+	lr := r.Clone(r.Context())
+	q := lr.URL.Query()
 	q.Del("message")
 	if v.Token != "" {
 		q.Set(modulekit.ContextParam, v.Token)
 	}
-	view := modulekit.LayoutView{Page: page, Action: layoutAction, Back: Prefix + r.URL.Path, Context: v.Token,
-		CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Editing: editing, Notice: notice}
-	if enc := q.Encode(); enc != "" {
-		view.Back += "?" + enc
-	}
+	lr.URL.RawQuery = q.Encode()
 	if s.c.Core != "" && s.c.Token != "" && v.Token != "" {
-		a, err := s.layoutClient().Arrangement(r.Context(), v.Token, page)
+		view, err := modulekit.LayoutViewFor(lr, s.layoutClient(), page, layoutAction)
 		if err == nil {
-			view.Arrangement = a
 			return view, true, nil
 		}
 		s.c.Log.Printf("workflows: layout %s: %v", page, err)
@@ -115,7 +105,7 @@ func (s *Server) layoutView(r *http.Request, v viewer, page string) (modulekit.L
 	if !ok {
 		return modulekit.LayoutView{}, false, fmt.Errorf("workflows: layout page %q is not in the manifest", page)
 	}
-	view.Editing = false
+	view := modulekit.LayoutView{Page: page, Action: layoutAction}
 	for _, p := range decl.Panels {
 		view.Arrangement.Panels = append(view.Arrangement.Panels, modulekit.LayoutPanel{ID: p.ID, Title: p.Title, Tab: p.Tab, Side: p.Side, Hidden: p.Hidden})
 	}
