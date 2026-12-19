@@ -19,7 +19,7 @@
 <table><thead><tr><th>Name</th><th>Date</th><th></th></tr></thead><tbody>
 {{range $d.Milestones}}<tr>
 <td>{{.Name}} <code>{{.MilestoneKey}}</code></td>
-<td>{{with .OccursOn}}{{.}}{{else}}—{{end}}</td>
+<td>{{with .OccursOn}}{{.}}{{else}}None{{end}}</td>
 <td><form method="post" action="{{prefix}}/api/applications/{{$d.Selected}}/milestones/{{.MilestoneKey}}/move" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}&application_id={{$d.Selected}}">
 <input type="date" name="occurs_on" value="{{with .OccursOn}}{{.}}{{end}}" required>
@@ -32,7 +32,7 @@
 {{range $d.Steps}}<tr>
 <td>{{.Title}}{{if or .InstallHint (eq .ErrorMessage "Install the documents module")}} <span class="error">Install the documents module</span>{{end}}</td>
 <td>{{.Kind}}</td>
-<td>{{with .DueOn}}{{.}}{{else}}—{{end}}</td>
+<td>{{with .DueOn}}{{.}}{{else}}None{{end}}</td>
 <td><span class="tag">{{.Status}}</span>{{if .ErrorMessage}} <small class="error">{{.ErrorMessage}}</small>{{end}}</td>
 <td>{{if eq .Status "failed"}}
 <form method="post" action="{{prefix}}/api/steps/{{.ID}}/retry" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}

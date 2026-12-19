@@ -269,8 +269,12 @@ help:
         - POST `layouts/{page}/role-layout` with `role` saves the current arrangement as
           the starting layout for a role. Only admins can do this.
 
-        A layout error comes back as 403 forbidden, 404 not_found, 409 layout_limit when
-        your saved setups for the screen are full, or 422 validation_failed.
+        A layout error comes back as 403 forbidden or scope_denied, 404 not_found, 409
+        layout_limit when your saved setups for the screen are full, 409 conflict when a
+        setup name is already taken, or 422 validation_failed.
+
+        Send an `Idempotency-Key` header on a change to make a retry safe: the core
+        applies a change with the same key once.
 events:
   - matter.created
   - matter.updated

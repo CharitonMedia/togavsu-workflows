@@ -2,11 +2,13 @@ package workflows
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"html/template"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
@@ -78,6 +80,13 @@ type screenLayout struct {
 	Main, Side []layoutPanel
 }
 
+// layoutWait bounds the layout read when a screen is drawn. The core answers it in
+// milliseconds; if the core takes the call and never answers, the screen still draws
+// its panels in the declared order, without the setup bar, once this wait runs out.
+// Only the layout read has this bound; the screen's data reads keep the request's
+// context.
+const layoutWait = time.Duration(three * billion)
+
 // layoutView reads the viewer's arrangement of page through the kit's LayoutViewFor.
 // live is false when the core couldn't answer; the view then holds the declared order
 // and draws no controls. The frame may send the context token as a header, so it goes
@@ -91,7 +100,9 @@ func (s *Server) layoutView(r *http.Request, v viewer, page string) (modulekit.L
 	}
 	lr.URL.RawQuery = q.Encode()
 	if s.c.Core != "" && s.c.Token != "" && v.Token != "" {
-		view, err := modulekit.LayoutViewFor(lr, s.layoutClient(), page, layoutAction)
+		ctx, cancel := context.WithTimeout(r.Context(), layoutWait)
+		defer cancel()
+		view, err := modulekit.LayoutViewFor(lr.WithContext(ctx), s.layoutClient(), page, layoutAction)
 		if err == nil {
 			return view, true, nil
 		}
@@ -126,10 +137,6 @@ func (s *Server) screen(w http.ResponseWriter, r *http.Request, v viewer, name, 
 		return
 	}
 	lay := &screenLayout{Page: page, Editing: live && view.Editing}
-	if live {
-		lay.Bar = view.Bar()
-		lay.HiddenList = view.HiddenPanels("")
-	}
 	d.Layout = lay
 	for _, side := range []bool{false, true} {
 		for _, p := range view.Column("", side) {
@@ -143,9 +150,6 @@ func (s *Server) screen(w http.ResponseWriter, r *http.Request, v viewer, name, 
 				continue
 			}
 			lp := layoutPanel{ID: p.ID, Title: p.Title, Body: template.HTML(b.String())}
-			if live {
-				lp.Buttons = view.Buttons(p.ID)
-			}
 			if side {
 				lay.Side = append(lay.Side, lp)
 			} else {
@@ -153,5 +157,39 @@ func (s *Server) screen(w http.ResponseWriter, r *http.Request, v viewer, name, 
 			}
 		}
 	}
+	if live {
+		// The Customize buttons move a panel past the panel the viewer sees next to it,
+		// so they come from the panels drawn here, not from every panel the core lists.
+		view = drawnOnly(view, lay.Main, lay.Side)
+		lay.Bar = view.Bar()
+		lay.HiddenList = view.HiddenPanels("")
+		for i := range lay.Main {
+			lay.Main[i].Buttons = view.Buttons(lay.Main[i].ID)
+		}
+		for i := range lay.Side {
+			lay.Side[i].Buttons = view.Buttons(lay.Side[i].ID)
+		}
+	}
 	s.render(w, http.StatusOK, name, d)
+}
+
+// drawnOnly keeps in view's arrangement the hidden panels (for the Customize list of
+// hidden panels) and the shown panels that were drawn, in the viewer's order. A shown
+// panel with no body on this screen, such as Steps before a workflow is applied, is
+// left out, so no button moves a panel past it.
+func drawnOnly(view modulekit.LayoutView, cols ...[]layoutPanel) modulekit.LayoutView {
+	drawn := map[string]bool{}
+	for _, col := range cols {
+		for _, p := range col {
+			drawn[p.ID] = true
+		}
+	}
+	var keep []modulekit.LayoutPanel
+	for _, p := range view.Arrangement.Panels {
+		if p.Hidden || drawn[p.ID] {
+			keep = append(keep, p)
+		}
+	}
+	view.Arrangement.Panels = keep
+	return view
 }

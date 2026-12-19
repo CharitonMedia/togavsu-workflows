@@ -21,7 +21,7 @@
 {{range $d.Tasks}}<tr>
 <td>{{.Title}}</td>
 <td>{{.MatterNumber}} {{.MatterName}}</td>
-<td>{{with .DueOn}}{{.}}{{else}}—{{end}}</td>
+<td>{{with .DueOn}}{{.}}{{else}}None{{end}}</td>
 <td><span class="tag">{{.Status}}</span></td>
 <td>{{if eq .Status "open"}}
 <form method="post" action="{{prefix}}/api/tasks/{{.ID}}" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
@@ -31,7 +31,7 @@
 </tr>{{end}}
 </tbody></table>{{end}}{{end}}
 {{define "tasks.runs"}}{{$d := .Data}}{{$failed := false}}{{range $d.Runs}}{{if or (eq .Result "failed") (eq .Result "unresolved")}}{{$failed = true}}
-<p><strong>{{.Result}}</strong> {{.EventAction}} — {{.ErrorMessage}}</p>
+<p><strong>{{.Result}}</strong> {{.EventAction}}: {{.ErrorMessage}}</p>
 {{end}}{{end}}{{if not $failed}}<p class="muted">No failed workflow runs.</p>{{end}}{{end}}
 
 {{define "widget"}}<!doctype html>
