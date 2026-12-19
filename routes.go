@@ -23,8 +23,13 @@ type route struct {
 	Required []string
 	// Created marks an endpoint that answers 201.
 	Created bool
-	h       func(http.ResponseWriter, *http.Request, viewer)
-	handler http.HandlerFunc
+	// Roles, when set, are the roles openapi.json lists for the call in place of the
+	// usual ones (a call the core lets only admins make).
+	Roles []string
+	// Idempotent lists the Idempotency-Key header, which the call passes to the core.
+	Idempotent bool
+	h          func(http.ResponseWriter, *http.Request, viewer)
+	handler    http.HandlerFunc
 }
 
 // queryParam is one optional query string parameter of a JSON endpoint.
@@ -111,6 +116,7 @@ func (s *Server) routes() []route {
 	for i := range rs {
 		rs[i].handler = s.guard(rs[i].Admin, rs[i].h)
 	}
+	rs = append(rs, s.layoutRoutes()...)
 	rs = append(rs, route{Method: "GET", Path: "/api/openapi.json", Op: "getOpenAPI", Summary: "This document", handler: s.openapi},
 		route{Method: "GET", Path: "/api/{$}", Summary: "API index", handler: s.openapi})
 	return rs
@@ -143,7 +149,7 @@ func (s *Server) openapiDoc() map[string]any {
 		"components": map[string]any{
 			"securitySchemes": map[string]any{"context": map[string]string{"type": "apiKey", "in": "header", "name": ContextHeader}},
 			"responses": map[string]any{"Error": map[string]any{
-				"description": "Error: 401 unauthenticated, 404 not found or not allowed, 409 conflict, 422 validation_failed, 502 core_unavailable",
+				"description": "Error: 401 unauthenticated, 403 forbidden or scope_denied, 404 not found or not allowed, 409 conflict, layout_limit or idempotency_conflict, 422 validation_failed, 502 core_unavailable",
 				"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{
 					"type": "object", "required": []string{"code", "message"},
 					"properties": map[string]any{"code": map[string]string{"type": "string"}, "message": map[string]string{"type": "string"}},
@@ -172,6 +178,10 @@ func (rt route) operation() map[string]any {
 	for _, m := range pathParam.FindAllStringSubmatch(rt.Path, -1) {
 		params = append(params, map[string]any{"name": m[firstGroup], "in": "path", "required": true, "schema": map[string]string{"type": "string"}})
 	}
+	if rt.Idempotent {
+		params = append(params, map[string]any{"name": "Idempotency-Key", "in": "header", "required": false,
+			"description": "A key of your choosing; a retry with the same key is applied once.", "schema": map[string]string{"type": "string"}})
+	}
 	for _, q := range rt.Query {
 		params = append(params, map[string]any{"name": q.Name, "in": "query", "required": false, "description": q.Doc, "schema": map[string]string{"type": "string"}})
 	}
@@ -188,7 +198,9 @@ func (rt route) operation() map[string]any {
 			"application/x-www-form-urlencoded": map[string]any{"schema": formSchema},
 		}}
 	}
-	if rt.Admin {
+	if rt.Roles != nil {
+		op["x-roles"] = rt.Roles
+	} else if rt.Admin {
 		op["x-roles"] = []string{"admin"}
 	} else {
 		op["x-roles"] = []string{"admin", "attorney", "staff"}

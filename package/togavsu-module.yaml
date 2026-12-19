@@ -2,7 +2,7 @@
 # messages, applied to a matter by hand or by trigger, plus the firm's tasks.
 id: workflows
 name: Workflows
-version: "1.0.1"
+version: "1.0.2"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-workflows
 license: Same as Togavsu
@@ -50,6 +50,10 @@ permissions:
   - scope: doc_tender:read
     required: false
     reason: Hear Doc Tender events, such as a file categorized, that fire triggers.
+  - scope: layouts:read
+    reason: Show each person's arrangement of the Workflows screens.
+  - scope: layouts:write
+    reason: Save each person's changes to how the Workflows screens are arranged.
 consumes:
   - contract: documents.generate.v1
 widgets:
@@ -100,6 +104,69 @@ sidebar:
     section: litigation
     icon: file
     order: 240
+layout_pages:
+  - id: tasks
+    title: Tasks
+    panels:
+      - id: filters
+        title: Filters
+      - id: list
+        title: Task list
+      - id: runs
+        title: Failed workflow runs
+  - id: matter
+    title: Matter workflow
+    panels:
+      - id: actions
+        title: Add a task
+      - id: apply
+        title: Apply workflow
+      - id: applied
+        title: Applied workflows
+      - id: milestones
+        title: Milestones
+      - id: steps
+        title: Steps
+      - id: messages
+        title: Messages
+  - id: templates
+    title: Workflow templates
+    panels:
+      - id: actions
+        title: New template
+      - id: filters
+        title: Filters
+      - id: list
+        title: Templates
+  - id: template
+    title: Workflow template
+    panels:
+      - id: details
+        title: Name and status
+      - id: versions
+        title: Versions
+      - id: milestones
+        title: Milestones
+      - id: steps
+        title: Steps
+      - id: triggers
+        title: Triggers
+  - id: quick
+    title: New task
+    panels:
+      - id: find
+        title: Find a matter
+      - id: matters
+        title: Matters
+      - id: task
+        title: Task details
+  - id: search
+    title: Task search
+    panels:
+      - id: search
+        title: Search
+      - id: results
+        title: Results
 help:
   heading: Workflows
   pages:
@@ -113,6 +180,11 @@ help:
 
         **Where it is:** the home **Tasks** tab, the matter **Workflow** tab, and admin
         **Workflow templates**.
+
+        Each Workflows screen can be arranged with Customize: move or hide panels and save
+        setups. Agents read and change a screen's layout with GET and PUT
+        `/api/v1/me/layout?page=m.workflows.<page>`, or with the layout endpoints on
+        the **Agent endpoints** page.
 
         The JSON endpoints under `/m/workflows/api/` are listed on the
         **Agent endpoints** page.
@@ -176,6 +248,33 @@ help:
         matter walls apply to everyone. The limit on runs is capped by runs_page_limit, and walls
         filter before pagination. Errors come back as 401 unauthenticated, 404 not found
         or not allowed, 409 conflict, 422 validation_failed, 502 core_unavailable.
+
+        Screen layouts have JSON endpoints too. They act for the person the context
+        token names and change only that person's layout. `{page}` is tasks, matter,
+        templates, template, quick, or search; templates and template are admin only,
+        like their screens. Any other page answers 404 not_found.
+
+        - GET `layouts/{page}` reads the arrangement: panels in order, saved setups, and
+          Reset choices.
+        - POST `layouts/{page}/panels/{panel}/{op}` hides, shows, or moves a panel. `op`
+          is hide, show, up, down, side, or main. The body may name `past`, the shown
+          panel to move past.
+        - POST `layouts/{page}/setups` with `name` and `default` saves the current
+          arrangement as a setup.
+        - POST `layouts/{page}/setups/{setup_id}/apply`, `/default`, `/rename` (with
+          `name`), or `/overwrite` opens, makes default, renames, or overwrites a saved
+          setup. DELETE `layouts/{page}/setups/{setup_id}` deletes one.
+        - POST `layouts/{page}/reset` opens a saved setup by `setup_id`, or with none
+          your default, else the standard layout.
+        - POST `layouts/{page}/role-layout` with `role` saves the current arrangement as
+          the starting layout for a role. Only admins can do this.
+
+        A layout error comes back as 403 forbidden or scope_denied, 404 not_found, 409
+        layout_limit when your saved setups for the screen are full, 409 conflict when a
+        setup name is already taken, or 422 validation_failed.
+
+        Send an `Idempotency-Key` header on a change to make a retry safe: the core
+        applies a change with the same key once.
 events:
   - matter.created
   - matter.updated
