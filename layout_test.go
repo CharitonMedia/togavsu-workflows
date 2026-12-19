@@ -53,9 +53,9 @@ func panelOrder(body string) string {
 
 func drawTemplates(t *testing.T, s *Server, query string) string {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, "/templates?context=ctx-synthetic"+query, nil)
+	r := httptest.NewRequest(http.MethodGet, "/templates?context="+testContextToken+query, nil)
 	w := httptest.NewRecorder()
-	s.screen(w, r, viewer{UserID: "u-staff", Roles: []string{"staff"}, Token: "ctx-synthetic"}, "templates", layoutTemplates, "Workflow templates", nil,
+	s.screen(w, r, viewer{UserID: "u-staff", Roles: []string{"staff"}, Token: testContextToken}, "templates", layoutTemplates, "Workflow templates", nil,
 		map[string]any{"Templates": []Template{{ID: "t1", Name: "Sample v. Placeholder intake", Status: "active"}}, "Status": ""})
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", w.Code, w.Body.String())
@@ -76,7 +76,7 @@ func TestLayoutFallbackDrawsDeclaredOrder(t *testing.T) {
 		http.Error(w, `{"code":"internal","message":"down"}`, http.StatusInternalServerError)
 	}))
 	defer core.Close()
-	if got := panelOrder(drawTemplates(t, New(Config{Core: core.URL, Token: "tok-synthetic"}), "")); got != "actions filters list" {
+	if got := panelOrder(drawTemplates(t, New(Config{Core: core.URL, Token: testModuleToken}), "")); got != "actions filters list" {
 		t.Fatalf("order with a failing core %q", got)
 	}
 }
@@ -94,7 +94,7 @@ func (f *fakeLayoutCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	base := "/api/v1/modules/workflows/layout-pages/" + layoutTemplates
-	if r.Header.Get("Authorization") != "Bearer tok-synthetic" || r.Header.Get("X-Togavsu-Context-Token") != "ctx-synthetic" || !strings.HasPrefix(r.URL.Path, base) {
+	if r.Header.Get("Authorization") != "Bearer "+testModuleToken || r.Header.Get("X-Togavsu-Context-Token") != testContextToken || !strings.HasPrefix(r.URL.Path, base) {
 		http.Error(w, `{"code":"forbidden","message":"no"}`, http.StatusForbidden)
 		return
 	}
@@ -133,7 +133,7 @@ func TestLayoutFollowsCoreAndCustomizeRoundTrip(t *testing.T) {
 	fake := &fakeLayoutCore{order: []string{"actions", "filters", "list"}, hidden: map[string]bool{}}
 	core := httptest.NewServer(fake)
 	defer core.Close()
-	s := New(Config{Core: core.URL, Token: "tok-synthetic"})
+	s := New(Config{Core: core.URL, Token: testModuleToken})
 
 	body := drawTemplates(t, s, "")
 	if got := panelOrder(body); got != "actions filters list" {
@@ -149,7 +149,7 @@ func TestLayoutFollowsCoreAndCustomizeRoundTrip(t *testing.T) {
 	h := s.Handler()
 	post := func(panel, op, past string) {
 		t.Helper()
-		form := url.Values{"context": {"ctx-synthetic"}, "page": {layoutTemplates}, "back": {"/m/workflows/templates?context=ctx-synthetic"},
+		form := url.Values{"context": {testContextToken}, "page": {layoutTemplates}, "back": {"/m/workflows/templates?context=" + testContextToken},
 			"edit": {"1"}, "panel": {panel}, "op": {op}, "past": {past}}
 		r := httptest.NewRequest(http.MethodPost, "/layout/panel", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
