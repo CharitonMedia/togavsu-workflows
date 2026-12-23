@@ -1,7 +1,8 @@
 {{define "templates"}}{{template "head" .}}
-{{$c := .Context}}{{$d := .Data}}
-<p class="actions"><a href="{{link $c "/templates/new"}}">New template</a></p>
-<form method="get" action="{{prefix}}/templates" class="filters">
+{{template "layout" .Layout}}
+{{template "foot" .}}{{end}}
+{{define "templates.actions"}}{{$c := .Context}}{{$d := .Data}}<p class="actions"><a href="{{link $c "/templates/new"}}">New template</a></p>{{end}}
+{{define "templates.filters"}}{{$c := .Context}}{{$d := .Data}}<form method="get" action="{{prefix}}/templates" class="filters">
 {{template "ctx" $c}}
 <select name="status" aria-label="Status">
 <option value=""{{if eq $d.Status ""}} selected{{end}}>Active</option>
@@ -9,12 +10,11 @@
 <option value="any"{{if eq $d.Status "any"}} selected{{end}}>All</option>
 </select>
 <button>Filter</button>
-</form>
-{{if not $d.Templates}}<p>No templates.</p>{{else}}
+</form>{{end}}
+{{define "templates.list"}}{{$c := .Context}}{{$d := .Data}}{{if not $d.Templates}}<p>No templates.</p>{{else}}
 <table><thead><tr><th>Name</th><th>Status</th></tr></thead><tbody>
 {{range $d.Templates}}<tr><td><a href="{{link $c (print "/templates/" .ID)}}">{{.Name}}</a></td><td>{{.Status}}</td></tr>{{end}}
-</tbody></table>{{end}}
-{{template "foot" .}}{{end}}
+</tbody></table>{{end}}{{end}}
 
 {{define "template_new"}}{{template "head" .}}
 {{$c := .Context}}{{$d := .Data}}
@@ -29,24 +29,21 @@
 {{template "foot" .}}{{end}}
 
 {{define "template"}}{{template "head" .}}
-{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}
-<p><span class="tag">{{$t.Status}}</span></p>
+{{template "layout" .Layout}}
+{{template "foot" .}}{{end}}
+{{define "template.details"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}<p><span class="tag">{{$t.Status}}</span></p>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
 <label>Name <input name="name" value="{{$t.Name}}" required></label>
 <label>Status <select name="status"><option value="active"{{if eq $t.Status "active"}} selected{{end}}>Active</option>
 <option value="archived"{{if eq $t.Status "archived"}} selected{{end}}>Archived</option></select></label>
 <button>Save</button>
-</form>
-
-<p class="actions"><form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/versions" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
+</form>{{end}}
+{{define "template.versions"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}<p class="actions"><form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/versions" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
 <input type="hidden" name="_return" value="/templates/{{$t.ID}}"><button>New version</button></form></p>
 
-<h2>Versions</h2>
-<ul>{{range $d.T.Versions}}<li>v{{.VersionNumber}} <small class="muted">{{date .CreatedAt}}</small>{{if and $t.CurrentVersionID (eq .ID $t.CurrentVersionID)}} <span class="tag">current</span>{{end}}</li>{{else}}<li>None</li>{{end}}</ul>
-
-<h2>Milestones</h2>
-{{if not $d.T.Milestones}}<p>None on the current version.</p>{{else}}
+<ul>{{range $d.T.Versions}}<li>v{{.VersionNumber}} <small class="muted">{{date .CreatedAt}}</small>{{if and $t.CurrentVersionID (eq .ID $t.CurrentVersionID)}} <span class="tag">current</span>{{end}}</li>{{else}}<li>None</li>{{end}}</ul>{{end}}
+{{define "template.milestones"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}{{if not $d.T.Milestones}}<p>None on the current version.</p>{{else}}
 <ul>{{range $d.T.Milestones}}<li>{{.Name}} <code>{{.Key}}</code></li>{{end}}</ul>{{end}}
 <details><summary>Add milestone</summary>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/milestones"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -55,10 +52,8 @@
 <label>Name <input name="name" required></label>
 <label>Position <input name="position" type="number" value="0"></label>
 <button>Add</button>
-</form></details>
-
-<h2>Steps</h2>
-{{if not $d.T.Steps}}<p>None on the current version.</p>{{else}}
+</form></details>{{end}}
+{{define "template.steps"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}{{if not $d.T.Steps}}<p>None on the current version.</p>{{else}}
 <table><thead><tr><th>Title</th><th>Kind</th><th>From</th><th>Offset</th></tr></thead><tbody>
 {{range $d.T.Steps}}<tr><td>{{.Title}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}{{if .SetsMilestoneKey}} <span class="tag">sets {{.SetsMilestoneKey}} when done</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
 </tbody></table>{{end}}
@@ -80,10 +75,8 @@
 <label><input type="checkbox" name="message_auto_send" value="true"> Auto-send message</label>
 <label>Position <input name="position" type="number" value="0"></label>
 <button>Add step</button>
-</form></details>
-
-<h2>Triggers</h2>
-{{if not $d.T.Triggers}}<p>None.</p>{{else}}
+</form></details>{{end}}
+{{define "template.triggers"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}{{if not $d.T.Triggers}}<p>None.</p>{{else}}
 <ul>{{range $d.T.Triggers}}<li>{{.EventAction}} → {{.Mode}}{{if not .Active}} <span class="tag">inactive</span>{{end}}</li>{{end}}</ul>{{end}}
 <details><summary>Add trigger</summary>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/triggers"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -97,5 +90,4 @@
 <label>Mode <select name="mode"><option value="apply_workflow">Apply workflow</option><option value="run_step">Run step</option></select></label>
 <label>Step to run (Run step only) <select name="step_id"><option value="">None</option>{{range $d.T.Steps}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select></label>
 <button>Add trigger</button>
-</form></details>
-{{template "foot" .}}{{end}}
+</form></details>{{end}}

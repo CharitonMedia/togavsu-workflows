@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/CharitonMedia/togavsu/pkg/modulekit"
 )
 
 // HTTP boundary: viewer, guard, render, fail, done and writeJSON. Core calls live in
@@ -82,13 +84,24 @@ func (s *Server) viewer(r *http.Request) (viewer, error) {
 		MatterID *string  `json:"matter_id"`
 	}
 	if err := s.call(r.Context(), http.MethodPost, "/api/v1/modules/"+ID+"/context-tokens/verify", tok, nil, &out); err != nil {
-		return viewer{}, errNoViewer
+		return viewer{}, verifyError(err)
 	}
 	v := viewer{UserID: out.UserID, Roles: out.Roles, Token: tok}
 	if out.MatterID != nil {
 		v.MatterID = *out.MatterID
 	}
 	return v, nil
+}
+
+// verifyError tells a refused context token (the core answered no) from a core that
+// could not be asked: only a refusal means "sign in"; a transport failure or a 5xx is
+// the core being unavailable.
+func verifyError(err error) error {
+	var ce *coreError
+	if errors.As(err, &ce) && ce.Status < http.StatusInternalServerError {
+		return errNoViewer
+	}
+	return errors.Join(errors.New("workflows: verify context"), err)
 }
 
 type inputError struct {
@@ -136,6 +149,10 @@ func statusOf(err error) (int, map[string]any) {
 			body[k] = v
 		}
 		return ie.Status, body
+	}
+	var le *layoutError
+	if errors.As(err, &le) {
+		return layoutStatus(le)
 	}
 	var ce *coreError
 	if errors.As(err, &ce) {
@@ -274,10 +291,11 @@ var pages = template.Must(template.New("pages").Funcs(template.FuncMap{
 		}
 		return Prefix + p + "?" + q.Encode()
 	},
-	"prefix": func() string { return Prefix },
-	"list":   func(v ...string) []string { return v },
-	"join":   strings.Join,
-	"eq":     func(a, b string) bool { return a == b },
+	"prefix":  func() string { return Prefix },
+	"coreCSS": func() string { return modulekit.CoreStylesheet },
+	"list":    func(v ...string) []string { return v },
+	"join":    strings.Join,
+	"eq":      func(a, b string) bool { return a == b },
 	"hasHint": func(steps []AppliedStep) bool {
 		for _, st := range steps {
 			if st.InstallHint != "" || strings.Contains(st.ErrorMessage, "Install the documents module") {
@@ -333,4 +351,6 @@ type pageData struct {
 	Matter  *coreMatter
 	Data    any
 	Message string
+	// Layout is the screen's panels in the viewer's order, on screens drawn as panels.
+	Layout *screenLayout
 }

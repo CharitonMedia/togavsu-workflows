@@ -46,8 +46,15 @@ func TestManifestShape(t *testing.T) {
 			t.Errorf("manifest lacks %q", want)
 		}
 	}
-	if n := strings.Count(m, "  - scope: "); n != 16 {
-		t.Errorf("%d scopes, want 16", n)
+	if n := strings.Count(m, "  - scope: "); n != 18 {
+		t.Errorf("%d scopes, want 18", n)
+	}
+	// Without both layout scopes the core refuses a read and answers a change with
+	// no arrangement.
+	for _, scope := range []string{"layouts:read", "layouts:write"} {
+		if !strings.Contains(m, "  - scope: "+scope+"\n") {
+			t.Errorf("manifest lacks scope %s", scope)
+		}
 	}
 	if !strings.Contains(m, "  - scope: firm:read\n") {
 		t.Error("firm:read permission missing")
