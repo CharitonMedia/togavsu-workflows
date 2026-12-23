@@ -509,7 +509,7 @@ func (s *Server) moveMilestoneAs(ctx context.Context, tok, applicationID, key st
 	if err != nil {
 		return err
 	}
-	// Wall check first, before any local write; refuse with the core's refusal.
+	// Core access check first, before any local write; refuse with the core's refusal.
 	if _, err := s.getMatter(ctx, tok, matterID); err != nil {
 		return err
 	}

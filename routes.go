@@ -84,7 +84,7 @@ func (s *Server) routes() []route {
 		{Method: "POST", Path: "/api/steps/{id}/retry", Op: "retryStep", Summary: "Retry a failed applied step", h: s.retryStepAPI},
 
 		// Tasks.
-		{Method: "GET", Path: "/api/tasks", Op: "listTasks", Summary: "List tasks (scope mine|team, status, matter_id, assignee_user_id, q); omits walled matters", h: s.listTasksAPI,
+		{Method: "GET", Path: "/api/tasks", Op: "listTasks", Summary: "List tasks (scope mine|team, status, matter_id, assignee_user_id, q)", h: s.listTasksAPI,
 			Query: []queryParam{{"scope", "mine or team; empty lists every task you can see"}, {"status", "open, done or waived"}, {"matter_id", "Only this matter"},
 				{"assignee_user_id", "Only this assignee"}, {"q", "Words in the task title"}}},
 		{Method: "GET", Path: "/api/widget/my-tasks", Op: "listMyOpenTasks", Summary: "My open tasks for the widget", h: s.widgetTasksAPI},
@@ -106,11 +106,11 @@ func (s *Server) routes() []route {
 		{Method: "POST", Path: "/api/message-drafts/{id}/send", Op: "sendMessageDraft", Summary: "Send a message draft through core mail", h: s.sendMessageDraftAPI},
 
 		// Runs and search.
-		{Method: "GET", Path: "/api/runs", Op: "listRuns", Summary: "List workflow runs (matter_id, limit, offset); runs_page_limit caps pages; walls filter before pagination", h: s.listRunsAPI,
+		{Method: "GET", Path: "/api/runs", Op: "listRuns", Summary: "List workflow runs (matter_id, limit, offset); runs_page_limit caps pages", h: s.listRunsAPI,
 			Query: []queryParam{{"matter_id", "Only this matter"}, {"limit", "Rows per page, capped by runs_page_limit"}, {"offset", "Rows to skip"}}},
-		{Method: "GET", Path: "/api/search", Op: "searchTasks", Summary: "Search tasks by title (q); omits walled matters", h: s.searchTasksAPI,
+		{Method: "GET", Path: "/api/search", Op: "searchTasks", Summary: "Search tasks by title (q)", h: s.searchTasksAPI,
 			Query: []queryParam{{"q", "Words in the task title"}}},
-		{Method: "GET", Path: "/api/search/tasks", Op: "searchTasksByTitle", Summary: "Search tasks by title (q); omits walled matters", h: s.searchTasksAPI,
+		{Method: "GET", Path: "/api/search/tasks", Op: "searchTasksByTitle", Summary: "Search tasks by title (q)", h: s.searchTasksAPI,
 			Query: []queryParam{{"q", "Words in the task title"}}},
 	}
 	for i := range rs {

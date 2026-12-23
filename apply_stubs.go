@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Task listing with walls, message drafts and runs. applyWorkflow / moveMilestone /
+// Task listing, message drafts and runs. applyWorkflow / moveMilestone /
 // retryStep live in apply.go.
 
 const documentsInstallHint = "Install the documents module"
@@ -258,7 +258,7 @@ func (s *Server) addTaskComment(ctx context.Context, v viewer, taskID, body stri
 	return c, err
 }
 
-// listTasks returns firm tasks the viewer may see. One batched wall lookup filters
+// listTasks returns firm tasks the viewer may see. One batched matter lookup filters
 // before LIMIT (MOD-WFL-07).
 func (s *Server) listTasks(ctx context.Context, v viewer, q taskQuery) ([]Task, error) {
 	if s.c.DB == nil {
