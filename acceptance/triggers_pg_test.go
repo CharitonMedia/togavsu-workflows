@@ -89,7 +89,7 @@ func TestTriggerDeadlineUpdatedDone(t *testing.T) {
 	}
 
 	k.addTrigger(coretest.Admin, tm.ID, map[string]any{"event_action": "deadline.updated", "field_path": "status", "field_value": "done", "mode": "apply_workflow", "active": true})
-	// Core 2d permits background reads on this non-walled matter. Only an
+	// Core 2d permits background reads on this matter. Only an
 	// authoritative done deadline completes the step and applies the trigger.
 	for _, status := range []string{"open", "done"} {
 		k.Attorney.Must(http.StatusOK, "PATCH", "/api/v1/deadlines/"+dl.DeadlineID, map[string]string{"status": status})
@@ -134,7 +134,6 @@ func TestTriggerCalendarEventCreated(t *testing.T) {
 		"mode": "apply_workflow", "active": true,
 	})
 
-	var matchingCalendarID string
 	for _, kind := range []string{"court_date", "client_meeting"} {
 		calID := k.id(k.Attorney.Must(http.StatusCreated, "POST", "/api/v1/calendar-events", map[string]any{
 			"title": "Kickoff", "kind": kind, "all_day": true,
@@ -145,7 +144,6 @@ func TestTriggerCalendarEventCreated(t *testing.T) {
 		want := 0
 		if kind == "client_meeting" {
 			want = 1
-			matchingCalendarID = calID
 		}
 		for delivery := 0; delivery < 2; delivery++ {
 			if code := k.postEvent(payload); code != http.StatusOK {
@@ -155,18 +153,6 @@ func TestTriggerCalendarEventCreated(t *testing.T) {
 				t.Fatalf("%s calendar triggered %d workflows, want %d", kind, n, want)
 			}
 		}
-	}
-	// Losing service access must still leave the event unresolved, even when
-	// its kind matched before the wall was added.
-	k.Wall(w.Matter, k.Attorney)
-	if code := k.postEvent(eventPayload("walled-calendar", "calendar_event.created", matchingCalendarID, w.Matter)); code != http.StatusInternalServerError {
-		t.Fatalf("walled calendar delivery status=%d", code)
-	}
-	if n := k.moduleCount(`SELECT count(*) FROM applications WHERE matter_id=$1 AND trigger_id IS NOT NULL`, w.Matter); n != 1 {
-		t.Fatalf("walled calendar changed application count to %d", n)
-	}
-	if n := k.moduleCount(`SELECT count(*) FROM received_events WHERE event_id='walled-calendar' AND status='unresolved'`); n != 1 {
-		t.Fatal("walled calendar was not left unresolved")
 	}
 }
 

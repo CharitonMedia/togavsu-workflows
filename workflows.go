@@ -3,7 +3,7 @@
 // matter by hand or by trigger, plus the firm's tasks.
 //
 // The module reaches core records only through the core API with its scoped token and
-// the viewer's context token. Walls, roles and attorney-only rules come from the core.
+// the viewer's context token. Roles, client scope and attorney-only rules come from the core.
 // Its own rows live in schema mod_workflows.
 package workflows
 
@@ -23,7 +23,7 @@ import (
 const ID = "workflows"
 
 // Version is the module version from the manifest.
-const Version = "1.0.1"
+const Version = "1.0.2"
 
 // Prefix is where the core serves the module's pages.
 const Prefix = "/m/" + ID

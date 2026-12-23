@@ -2,7 +2,7 @@
 # messages, applied to a matter by hand or by trigger, plus the firm's tasks.
 id: workflows
 name: Workflows
-version: "1.0.1"
+version: "1.0.2"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-workflows
 license: Same as Togavsu
@@ -138,11 +138,11 @@ help:
       covers: [/modules/workflows/tabs/tasks, workflows.my-tasks]
       body: |
         The **Tasks** tab and **My tasks** widget list open work by assignee and due date.
-        A walled matter's tasks never show to a user outside the wall.
+        Every firm user sees every matter's tasks.
         Failed and unresolved workflow runs appear below the task list. The JSON run log
-        is GET /m/workflows/api/runs with matter_id, limit and offset; walls are applied
-        before pagination. Page size is capped by runs_page_limit, including requests
-        without a limit. Failed events retry up to three attempts, then remain failed.
+        is GET /m/workflows/api/runs with matter_id, limit and offset. Page size is
+        capped by runs_page_limit, including requests without a limit. Failed events
+        retry up to three attempts, then remain failed.
         Reminders run independently on task_reminder_poll_seconds, using the firm's time
         zone from the core firm profile. An unreadable or invalid time zone leaves
         reminders unsent and is logged for retry.
@@ -172,10 +172,10 @@ help:
         these calls; a write that carries one also needs the CSRF token the screens use.
 
         The template endpoints are admin only; every other endpoint allows admin,
-        attorney and staff the same way. Anyone of them can send any message draft,
-        whoever it is assigned to, and matter walls apply to everyone. The limit on runs
-        is capped by runs_page_limit, and walls filter before pagination. Errors come back as 401 unauthenticated, 404 not found
-        or not allowed, 409 conflict, 422 validation_failed, 502 core_unavailable.
+        attorney and staff the same way. Any of them can send any message draft,
+        whoever it is assigned to. The limit on runs is capped by runs_page_limit.
+        Errors come back as 401 unauthenticated, 404 not found or not allowed, 409
+        conflict, 422 validation_failed, 502 core_unavailable.
 events:
   - matter.created
   - matter.updated
