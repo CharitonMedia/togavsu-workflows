@@ -244,10 +244,10 @@ help:
         these calls; a write that carries one also needs the CSRF token the screens use.
 
         The template endpoints are admin only; every other endpoint allows admin,
-        attorney and staff. Staff can send only message drafts assigned to them. The
-        limit on runs is capped by runs_page_limit. Errors come back as 401
-        unauthenticated, 404 not found or not allowed, 409 conflict, 422
-        validation_failed, 502 core_unavailable.
+        attorney and staff the same way. Any of them can send any message draft,
+        whoever it is assigned to. The limit on runs is capped by runs_page_limit.
+        Errors come back as 401 unauthenticated, 404 not found or not allowed, 409
+        conflict, 422 validation_failed, 502 core_unavailable.
 
         Screen layouts have JSON endpoints too. They act for the person the context
         token names and change only that person's layout. `{page}` is tasks, matter,

@@ -435,7 +435,8 @@ FROM message_drafts WHERE id = $1 FOR UPDATE`, id).
 	if d.Status != "draft" && d.Status != "failed" {
 		return MessageDraft{}, conflict("message draft is not available to send")
 	}
-	if d.AssigneeUserID != v.UserID && !v.has("admin", "attorney") {
+	// Any attorney, staff member or admin sends a draft, whoever it is assigned to.
+	if d.AssigneeUserID != v.UserID && !v.firm() {
 		return MessageDraft{}, notFound()
 	}
 	contactID := ""
