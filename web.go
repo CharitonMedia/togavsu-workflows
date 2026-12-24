@@ -203,9 +203,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 			return
 		}
 		s.render(w, status, "error", struct {
-			Status int
-			Body   map[string]any
-		}{status, body})
+			NotFound bool
+			Body     map[string]any
+		}{status == http.StatusNotFound, body})
 		return
 	}
 	writeJSON(w, status, body)

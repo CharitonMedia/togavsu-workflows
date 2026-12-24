@@ -33,7 +33,7 @@
 </head>
 <body>
 <main>
-{{if eq .Status 404}}<h1>Not found</h1>
+{{if .NotFound}}<h1>Not found</h1>
 <p>This page isn't available to you.</p>
 {{else}}<h1>That didn't work</h1>
 <p class="error" role="alert">{{index .Body "message"}}</p>
