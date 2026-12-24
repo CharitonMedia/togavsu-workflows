@@ -141,7 +141,7 @@ func (k *kit) holds(text string) []string {
 
 func wantFileLink(t *testing.T, page, fileID string) {
 	t.Helper()
-	if link := `<a href="/files/` + fileID + `" target="_top">Open document</a>`; !strings.Contains(page, link) {
+	if link := `<a href="/files/` + fileID + `" target="_blank" rel="noopener">Open document</a>`; !strings.Contains(page, link) {
 		t.Fatalf("matter page lacks %s:\n%s", link, page)
 	}
 }

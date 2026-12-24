@@ -33,7 +33,7 @@
 <td>{{$st.Title}}{{if $st.InstallHint}} <span class="error">{{$st.InstallHint}}</span>{{end}}</td>
 <td>{{$st.Kind}}</td>
 <td>{{with $st.DueOn}}{{.}}{{else}}None{{end}}</td>
-<td><span class="tag">{{$st.Status}}</span>{{if and $st.ErrorMessage (not $st.InstallHint)}} <small class="{{if $st.Waiting}}muted{{else}}error{{end}}">{{$st.ErrorMessage}}</small>{{end}}{{if $st.HasFile}} <a href="/files/{{$st.FileID}}" target="_top">Open document</a>{{end}}</td>
+<td><span class="tag">{{$st.Status}}</span>{{if and $st.ErrorMessage (not $st.InstallHint)}} <small class="{{if $st.Waiting}}muted{{else}}error{{end}}">{{$st.ErrorMessage}}</small>{{end}}{{if $st.HasFile}} <a href="/files/{{$st.FileID}}" target="_blank" rel="noopener">Open document</a>{{end}}</td>
 <td>{{with $st.Runnable}}
 <form method="post" action="{{prefix}}/api/steps/{{$st.ID}}/retry" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
 <input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}&application_id={{$d.Selected}}">

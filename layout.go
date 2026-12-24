@@ -129,7 +129,7 @@ func (s *Server) layoutView(r *http.Request, v viewer, page string) (modulekit.L
 // chosen, is left out.
 func (s *Server) screen(w http.ResponseWriter, r *http.Request, v viewer, name, page, title string, m *coreMatter, data any) {
 	d := pageData{Title: title, Context: contextToken(r), CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Viewer: v, Matter: m,
-		Data: data, Message: r.URL.Query().Get("message")}
+		Data: data, Message: r.URL.Query().Get("message"), Error: r.URL.Query().Get("error")}
 	view, live, err := s.layoutView(r, v, page)
 	if err != nil {
 		s.c.Log.Printf("workflows: layout %s: %v", page, err)
