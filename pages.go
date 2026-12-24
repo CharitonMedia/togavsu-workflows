@@ -12,7 +12,7 @@ import (
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request, v viewer, name, title string, m *coreMatter, data any) {
 	s.render(w, http.StatusOK, name, pageData{Title: title, Context: contextToken(r), CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Viewer: v, Matter: m,
-		Data: data, Message: r.URL.Query().Get("message")})
+		Data: data, Message: r.URL.Query().Get("message"), Error: r.URL.Query().Get("error")})
 }
 
 func (s *Server) pageMatter(r *http.Request, v viewer) (coreMatter, error) {
