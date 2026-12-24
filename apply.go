@@ -157,7 +157,7 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 
 	var unresolved error
 	for _, p := range pendingSteps {
-		if err := s.materializeStep(ctx, tok, matter, appID, p.appliedID, p.step, p.due, appliedBy); err != nil {
+		if err := s.materializeStep(ctx, tok, matter, appID, p.appliedID, p.step, p.due, appliedBy, nil); err != nil {
 			if tok == "" && (isStatus(err, http.StatusForbidden) || isStatus(err, http.StatusNotFound)) {
 				unresolved = errors.Join(unresolved, err)
 			}
@@ -218,7 +218,9 @@ func (s *Server) resolveAssignee(matter coreMatter, st Step) (string, error) {
 	}
 }
 
-func (s *Server) materializeStep(ctx context.Context, tok string, matter coreMatter, appID, appliedID string, st Step, due *time.Time, actor string) error {
+// materializeStep makes what the step stands for. inputs are the values a person typed
+// for a document step; every other kind ignores them.
+func (s *Server) materializeStep(ctx context.Context, tok string, matter coreMatter, appID, appliedID string, st Step, due *time.Time, actor string, inputs map[string]string) error {
 	assignee, err := s.resolveAssignee(matter, st)
 	if err != nil {
 		return err
@@ -303,65 +305,7 @@ func (s *Server) materializeStep(ctx context.Context, tok string, matter coreMat
 		return err
 
 	case "document":
-		tpl := ""
-		if st.DocumentTemplateID != nil {
-			tpl = *st.DocumentTemplateID
-		}
-		var out struct {
-			OK     bool `json:"ok"`
-			Result struct {
-				RunID string `json:"run_id"`
-				Files []struct {
-					FileID string `json:"file_id"`
-				} `json:"files"`
-			} `json:"result"`
-			Error *struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		body := map[string]any{
-			"template_id": tpl, "matter_id": matter.ID,
-			"inputs": map[string]string{},
-		}
-		if actor != "" {
-			body["on_behalf_of_user_id"] = actor
-		}
-		envelope := map[string]any{"request_id": appliedID, "input": body}
-		err := s.callWithKey(ctx, http.MethodPost, "/api/v1/modules/contracts/"+documentsContract+"/generate", tok, appliedID, envelope, &out)
-		if err == nil && !out.OK {
-			msg := "Document generation failed"
-			if out.Error != nil {
-				msg = out.Error.Message
-			}
-			err = errors.New(msg)
-		}
-		if err != nil {
-			if isCode(err, "contract_unlinked") {
-				_, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'skipped', error_message = $2, assignee_user_id = $3, updated_at = $4 WHERE id = $1`,
-					appliedID, documentsInstallHint, assignee, now)
-				return uerr
-			}
-			msg := truncateErr(err)
-			if isCode(err, "scope_denied") {
-				msg = "scope_denied: documents.generate.v1 needs contracts:call"
-			} else if isStatus(err, http.StatusNotFound) {
-				msg = "documents generate not found"
-			}
-			_, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, assignee_user_id = $3, updated_at = $4 WHERE id = $1`,
-				appliedID, msg, assignee, now)
-			if uerr != nil {
-				return uerr
-			}
-			return err
-		}
-		var fileID any
-		if len(out.Result.Files) > zero && out.Result.Files[zero].FileID != "" {
-			fileID = out.Result.Files[zero].FileID
-		}
-		_, err = s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET document_file_id = $2, assignee_user_id = $3, updated_at = $4 WHERE id = $1`,
-			appliedID, fileID, assignee, now)
-		return err
+		return s.documentStep(ctx, tok, matter, appliedID, st, assignee, actor, inputs)
 
 	case "message":
 		toRole := st.MessageToRole
@@ -583,12 +527,17 @@ FROM applied_steps WHERE application_id = $1 AND milestone_key = $2`, applicatio
 	return nil
 }
 
-func (s *Server) retryStep(ctx context.Context, v viewer, stepID string) (AppliedStep, error) {
+// retryStep runs a step again: a failed step of any kind, or a document step that was
+// skipped or waits for a person. inputs are the values typed for a document step.
+func (s *Server) retryStep(ctx context.Context, v viewer, stepID string, inputs map[string]string) (AppliedStep, error) {
 	st, err := s.getAppliedStep(ctx, stepID)
 	if err != nil {
 		return AppliedStep{}, err
 	}
-	if st.Status != "failed" {
+	if st.HasFile() {
+		return AppliedStep{}, unprocessable(documentMadeRefusal, nil)
+	}
+	if st.Runnable() == "" {
 		return AppliedStep{}, unprocessable("only a failed step can be retried", nil)
 	}
 	var appliedAt time.Time
@@ -616,15 +565,19 @@ func (s *Server) retryStep(ctx context.Context, v viewer, stepID string) (Applie
 		MessageSubject: st.MessageSubject, MessageBody: st.MessageBody, MessageAutoSend: st.MessageAutoSend,
 		MessageToRole: st.MessageToRole, SetsMilestoneKey: st.SetsMilestoneKey, Position: st.Position,
 	}
-	if _, err := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'open', error_message = '', updated_at = $2 WHERE id = $1`, stepID, s.now()); err != nil {
+	if _, err := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'open', error_message = '', updated_at = $2 WHERE id = $1 AND document_file_id IS NULL`, stepID, s.now()); err != nil {
 		return AppliedStep{}, err
 	}
-	if err := s.materializeStep(ctx, v.Token, matter, app.ID, stepID, step, due, v.UserID); err != nil {
-		if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, updated_at = $3 WHERE id = $1`,
+	if err := s.materializeStep(ctx, v.Token, matter, app.ID, stepID, step, due, v.UserID, inputs); err != nil {
+		if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, updated_at = $3 WHERE id = $1 AND document_file_id IS NULL`,
 			stepID, truncateErr(err), s.now()); uerr != nil {
 			s.c.Log.Printf("workflows: retry mark failed: %v", uerr)
 		}
 		return AppliedStep{}, err
+	}
+	// The step's work exists, so a milestone that can't be set is logged, not a failure.
+	if err := s.setStepMilestone(ctx, v.Token, stepID); err != nil {
+		s.c.Log.Printf("workflows: set milestone of step %s: %v", stepID, err)
 	}
 	return s.getAppliedStep(ctx, stepID)
 }
@@ -716,7 +669,7 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 	if err := tx.Commit(); err != nil {
 		return Application{}, err
 	}
-	if err := s.materializeStep(ctx, "", matter, appID, asID, st, dueT, ""); err != nil {
+	if err := s.materializeStep(ctx, "", matter, appID, asID, st, dueT, "", nil); err != nil {
 		if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, updated_at = $3 WHERE id = $1`,
 			asID, truncateErr(err), s.now()); uerr != nil {
 			s.c.Log.Printf("workflows: run_step mark failed: %v", uerr)

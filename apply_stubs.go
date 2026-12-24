@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -10,18 +11,6 @@ import (
 
 // Task listing, message drafts and runs. applyWorkflow / moveMilestone /
 // retryStep live in apply.go.
-
-const documentsInstallHint = "Install the documents module"
-
-func annotateDocumentHint(st *AppliedStep) {
-	if st.Kind == "document" && (st.Status == "failed" || st.Status == "skipped") &&
-		(st.ErrorMessage == documentsInstallHint || strings.Contains(st.ErrorMessage, documentsInstallHint) || st.ErrorMessage == "contract_unlinked") {
-		st.InstallHint = documentsInstallHint
-		if st.ErrorMessage == "contract_unlinked" || st.ErrorMessage == "" {
-			st.ErrorMessage = documentsInstallHint
-		}
-	}
-}
 
 func (s *Server) listApplications(ctx context.Context, matterID string) ([]Application, error) {
 	if s.c.DB == nil {
@@ -54,7 +43,7 @@ func (s *Server) listAppliedSteps(ctx context.Context, applicationID string) ([]
 	if s.c.DB == nil {
 		return nil, nil
 	}
-	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, application_id, template_step_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, COALESCE(message_to_role, 'client'), sets_milestone_key, status, due_on, task_id, deadline_id, calendar_event_id, document_file_id, message_draft_id, error_message, position, updated_at
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, application_id, template_step_id, kind, title, milestone_key, offset_days, offset_unit, assignee_rule, assignee_user_id, calendar_kind, document_template_id, message_subject, message_body, message_auto_send, COALESCE(message_to_role, 'client'), sets_milestone_key, status, due_on, task_id, deadline_id, calendar_event_id, document_file_id, message_draft_id, error_message, position, updated_at, document_missing
 		FROM applied_steps WHERE application_id = $1 ORDER BY position`, applicationID)
 	if err != nil {
 		return nil, err
@@ -67,8 +56,14 @@ func (s *Server) listAppliedSteps(ctx context.Context, applicationID string) ([]
 		var task, dl, cal, doc, msg sql.NullString
 		var dueT sql.NullTime
 		var updated time.Time
-		if err := rows.Scan(&st.ID, &st.ApplicationID, &st.TemplateStepID, &st.Kind, &st.Title, &st.MilestoneKey, &st.OffsetDays, &st.OffsetUnit, &st.AssigneeRule, &auid, &ck, &dtid, &st.MessageSubject, &st.MessageBody, &st.MessageAutoSend, &st.MessageToRole, &st.SetsMilestoneKey, &st.Status, &dueT, &task, &dl, &cal, &doc, &msg, &st.ErrorMessage, &st.Position, &updated); err != nil {
+		var missing []byte
+		if err := rows.Scan(&st.ID, &st.ApplicationID, &st.TemplateStepID, &st.Kind, &st.Title, &st.MilestoneKey, &st.OffsetDays, &st.OffsetUnit, &st.AssigneeRule, &auid, &ck, &dtid, &st.MessageSubject, &st.MessageBody, &st.MessageAutoSend, &st.MessageToRole, &st.SetsMilestoneKey, &st.Status, &dueT, &task, &dl, &cal, &doc, &msg, &st.ErrorMessage, &st.Position, &updated, &missing); err != nil {
 			return nil, err
+		}
+		if len(missing) > zero {
+			if err := json.Unmarshal(missing, &st.DocumentMissing); err != nil {
+				return nil, err
+			}
 		}
 		st.AssigneeUserID = strPtr(auid)
 		st.CalendarKind = strPtr(ck)
