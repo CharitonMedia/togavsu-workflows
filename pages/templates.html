@@ -55,7 +55,7 @@
 </form></details>{{end}}
 {{define "template.steps"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}{{if not $d.T.Steps}}<p>None on the current version.</p>{{else}}
 <table><thead><tr><th>Title</th><th>Kind</th><th>From</th><th>Offset</th></tr></thead><tbody>
-{{range $d.T.Steps}}<tr><td>{{.Title}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}{{if .SetsMilestoneKey}} <span class="tag">sets {{.SetsMilestoneKey}} when done</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
+{{range $d.T.Steps}}<tr><td>{{.Title}}{{with index $d.DocNames .ID}} <small class="muted">{{.}}</small>{{end}}{{if .MessageAutoSend}} <span class="tag">auto-send</span>{{end}}{{if .SetsMilestoneKey}} <span class="tag">sets {{.SetsMilestoneKey}} when done</span>{{end}}</td><td>{{.Kind}}</td><td>{{.MilestoneKey}}</td><td>{{.OffsetDays}} {{.OffsetUnit}}</td></tr>{{end}}
 </tbody></table>{{end}}
 <details><summary>Add step</summary>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/steps"><input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -69,7 +69,9 @@
 <label>Assignee <select name="assignee_rule"><option value="responsible_attorney">Responsible attorney</option><option value="paralegal">Paralegal</option><option value="named_user">Named user</option></select></label>
 <label>Assignee user id <input name="assignee_user_id"></label>
 <label>Calendar kind <input name="calendar_kind"></label>
-<label>Document template id <input name="document_template_id"></label>
+{{if $d.DocNotice}}<p class="error">{{$d.DocNotice}}</p>{{else}}<label>Document template (document steps) <select name="document_template_id"><option value="">None</option>
+{{range $d.DocTemplates}}<option value="{{.TemplateID}}">{{.Name}}</option>{{end}}
+</select></label>{{end}}
 <label>Message subject <input name="message_subject"></label>
 <label>Message body <textarea name="message_body"></textarea></label>
 <label><input type="checkbox" name="message_auto_send" value="true"> Auto-send message</label>

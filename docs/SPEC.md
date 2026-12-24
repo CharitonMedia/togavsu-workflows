@@ -26,7 +26,7 @@ Unified's placeholder named the model: per-practice-area templates of tasks, cal
   - task, in mod_workflows
   - deadline, a core deadline
   - calendar event, a core calendar event
-  - document, generated through the documents.generate.v1 contract, which batch 1's documents module provides in 1.1.0
+  - document, generated through the documents.generate.v1 contract, which batch 1's documents module provides in 1.2.0
   - message, through core mail
 - **Timing.** Each step has an offset in business days (or calendar days) from a named milestone, such as Matter opened, Petition filed, Answer due or Trial. A milestone's date is set by hand or by a step completing, and moving it moves the open steps that hang on it.
 - **Assignees** by role on the matter (responsible attorney, paralegal) or a named user, from core matter parties and users.
@@ -59,7 +59,7 @@ MOD-WFL-04 A trigger on matter.created for a practice area applies the workflow 
 
 MOD-WFL-05 A message step makes a draft by default; an auto-send step sends through fake core mail.
 
-MOD-WFL-06 With no documents provider linked, a document step shows "Install the documents module" and the rest of the workflow runs.
+MOD-WFL-06 With no documents provider linked, a document step is skipped and shows "Documents isn't connected. An admin installs Documents and links it to Workflows on the Modules page.", and the rest of the workflow runs. After the link is made, Generate on the step makes the document.
 
 MOD-WFL-07 Every staff, attorney and admin user sees every matter's tasks on the tasks tab and search, and their assigned tasks on the widget; a client sees no task on a matter that isn't theirs.
 

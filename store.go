@@ -396,6 +396,13 @@ type stepInput struct {
 	Position           *int    `json:"position" doc:"Sort order"`
 }
 
+// pickDocumentTemplate refuses a document step that names no template.
+const pickDocumentTemplate = "Pick a document template."
+
+func hasDocumentTemplate(id *string) bool {
+	return id != nil && strings.TrimSpace(*id) != ""
+}
+
 func (s *Server) updateStep(ctx context.Context, v viewer, templateID, stepID string, in stepInput) (Step, error) {
 	view, err := s.templateView(ctx, templateID)
 	if err != nil {
@@ -483,6 +490,9 @@ func (s *Server) updateStep(ctx context.Context, v viewer, templateID, stepID st
 	if !validSetsMilestone(found.SetsMilestoneKey) {
 		return Step{}, unprocessable(setsMilestoneRule, nil)
 	}
+	if found.Kind == "document" && !hasDocumentTemplate(found.DocumentTemplateID) {
+		return Step{}, unprocessable(pickDocumentTemplate, nil)
+	}
 	toRole := found.MessageToRole
 	if toRole == "" {
 		toRole = "client"
@@ -560,6 +570,9 @@ func (s *Server) addStep(ctx context.Context, v viewer, templateID string, in st
 	}
 	if !validSetsMilestone(sets) {
 		return Step{}, unprocessable(setsMilestoneRule, nil)
+	}
+	if kind == "document" && !hasDocumentTemplate(in.DocumentTemplateID) {
+		return Step{}, unprocessable(pickDocumentTemplate, nil)
 	}
 	st := Step{
 		ID: newID(), VersionID: vid, Kind: kind, Title: title,

@@ -292,13 +292,14 @@ var pages = template.Must(template.New("pages").Funcs(template.FuncMap{
 		return Prefix + p + "?" + q.Encode()
 	},
 	"prefix":  func() string { return Prefix },
+	"docHint": func() string { return documentsInstallHint },
 	"coreCSS": func() string { return modulekit.CoreStylesheet },
 	"list":    func(v ...string) []string { return v },
 	"join":    strings.Join,
 	"eq":      func(a, b string) bool { return a == b },
 	"hasHint": func(steps []AppliedStep) bool {
 		for _, st := range steps {
-			if st.InstallHint != "" || strings.Contains(st.ErrorMessage, "Install the documents module") {
+			if st.InstallHint != "" {
 				return true
 			}
 		}

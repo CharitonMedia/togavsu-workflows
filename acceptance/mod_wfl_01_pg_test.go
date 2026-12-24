@@ -60,6 +60,9 @@ func TestMODWFL01ApplyFourKindsSkipHoliday(t *testing.T) {
 	if doc.DocumentFileID == "" || doc.DocumentFileID != k.docsFakeFile {
 		t.Fatalf("document file_id %q, want fixture %q", doc.DocumentFileID, k.docsFakeFile)
 	}
+	if doc.Status != "done" || doc.ErrorMessage != "" {
+		t.Fatalf("document step status %q error %q, want done", doc.Status, doc.ErrorMessage)
+	}
 	if got := k.coreDeadlineDue(coretest.Attorney, dl.DeadlineID); got != wantDue {
 		t.Fatalf("core deadline due_on %q, want %q", got, wantDue)
 	}

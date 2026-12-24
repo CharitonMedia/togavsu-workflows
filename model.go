@@ -125,6 +125,8 @@ type AppliedStep struct {
 	UpdatedAt          string  `json:"updated_at"`
 	// InstallHint is set when a document step failed because documents is not linked.
 	InstallHint string `json:"install_hint,omitempty"`
+	// DocumentMissing lists the values Documents asked for on its last refusal.
+	DocumentMissing []missingValue `json:"document_missing,omitempty"`
 }
 
 type Task struct {

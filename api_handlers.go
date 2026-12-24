@@ -221,7 +221,12 @@ func (s *Server) moveMilestoneAPI(w http.ResponseWriter, r *http.Request, v view
 }
 
 func (s *Server) retryStepAPI(w http.ResponseWriter, r *http.Request, v viewer) {
-	st, err := s.retryStep(r.Context(), v, r.PathValue("id"))
+	inputs, err := retryInputs(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	st, err := s.retryStep(r.Context(), v, r.PathValue("id"), inputs)
 	if err != nil {
 		s.fail(w, r, err)
 		return

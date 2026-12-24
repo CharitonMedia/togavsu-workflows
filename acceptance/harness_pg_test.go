@@ -42,6 +42,7 @@ type kit struct {
 	server       *workflows.Server
 	docsLinked   bool
 	docsFakeFile string
+	docs         *docsFake
 }
 
 type syncBuffer struct {
@@ -68,7 +69,7 @@ func newKit(t *testing.T) *kit { return newKitWithTransport(t, nil) }
 func newKitWithTransport(t *testing.T, transport http.RoundTripper, now ...func() time.Time) *kit {
 	t.Helper()
 	c := coretest.New(t)
-	k := &kit{Core: c, t: t, logs: &syncBuffer{}, docsFakeFile: docsFakeFileID}
+	k := &kit{Core: c, t: t, logs: &syncBuffer{}, docsFakeFile: docsFakeFileID, docs: &docsFake{fileID: docsFakeFileID}}
 	t.Cleanup(func() {
 		if t.Failed() {
 			t.Logf("module log:\n%s", k.logs.String())
@@ -275,7 +276,7 @@ func (k *kit) setModuleSetting(key, value string) {
 func (k *kit) installDocsFixture() {
 	k.t.Helper()
 	k.Serve(docsFixtureID, func(m coretest.Module) http.Handler {
-		return docsFixtureHandler(k.docsFakeFile, m.WebhookSecret)
+		return k.docs.handler(m.WebhookSecret)
 	})
 	pub, priv, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -321,8 +322,6 @@ provides:
         path: /contracts/generate
       - name: list_templates
         path: /contracts/list_templates
-      - name: run_status
-        path: /contracts/run_status
 help:
   heading: Documents Generate Fixture
   pages:
@@ -339,41 +338,160 @@ help:
 	}
 }
 
-func docsFixtureHandler(fakeFileID, secret string) http.Handler {
+// docsFake is the acceptance provider of documents.generate.v1. It answers in the
+// contract's exact shape (docs/contracts/documents.generate.v1.md), records every
+// request, and has a switch for each refusal.
+type docsFake struct {
+	mu     sync.Mutex
+	fileID string
+	// refuse is a refusal code generate answers until it is cleared.
+	refuse string
+	// need makes generate answer missing_input until every required token is sent.
+	need []docsMissing
+	// noFile makes generate answer ok with no file.
+	noFile bool
+	// down makes every operation answer HTTP 500.
+	down     bool
+	requests []docsRequest
+}
+
+type docsMissing struct {
+	Token    string       `json:"token"`
+	Label    string       `json:"label"`
+	Type     string       `json:"type"`
+	Required bool         `json:"required"`
+	Choices  []docsChoice `json:"choices"`
+}
+
+type docsChoice struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+// docsRequest is one contract request the fake received.
+type docsRequest struct {
+	Op, RequestID, TemplateID, MatterID, OnBehalfOf string
+	Inputs                                          map[string]string
+	HasContext                                      bool
+}
+
+var docsRefusals = map[string]string{
+	"missing_input":     "This document needs a few more values.",
+	"template_archived": "This template is archived.",
+	"not_found":         "That template doesn't exist.",
+	"not_allowed":       "Only firm staff can generate documents.",
+	"invalid_input":     "The template has a mistake in it.",
+	"unsupported":       "This template asks for a repeating list. Generate it from Documents.",
+	"unavailable":       "This document is still being made. Try again shortly.",
+}
+
+func (d *docsFake) set(change func(*docsFake)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	change(d)
+}
+
+// calls returns the requests received for one operation, oldest first.
+func (d *docsFake) calls(op string) []docsRequest {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []docsRequest
+	for _, r := range d.requests {
+		if r.Op == op {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (d *docsFake) handler(secret string) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /contracts/generate", func(w http.ResponseWriter, r *http.Request) {
-		raw, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "unreadable", http.StatusBadRequest)
-			return
-		}
-		if err := modulekit.VerifyWebhookHeaders(secret, r.Header, raw, time.Now(), 300*time.Second); err != nil {
-			http.Error(w, "bad signature", http.StatusUnauthorized)
-			return
-		}
-		var env struct {
-			RequestID string `json:"request_id"`
-			Input     struct {
-				TemplateID string            `json:"template_id"`
-				MatterID   string            `json:"matter_id"`
-				Inputs     map[string]string `json:"inputs"`
-			} `json:"input"`
-		}
-		if err := json.Unmarshal(raw, &env); err != nil || len(env.RequestID) != 36 || env.Input.TemplateID == "" || env.Input.MatterID == "" || env.Input.Inputs == nil {
-			http.Error(w, "invalid contract envelope", http.StatusUnprocessableEntity)
-			return
+	refusal := func(w http.ResponseWriter, code string, missing []docsMissing) {
+		body := map[string]any{"code": code, "message": docsRefusals[code]}
+		if code == "missing_input" {
+			for i := range missing {
+				if missing[i].Choices == nil {
+					missing[i].Choices = []docsChoice{}
+				}
+			}
+			body["missing"] = missing
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(fmt.Sprintf(`{"ok":true,"result":{"run_id":"run-fixture-1","files":[{"file_id":%q,"template_id":"tmpl-fixture","arrival_name":"Fixture.docx"}]}}`, fakeFileID)))
-	})
-	mux.HandleFunc("POST /contracts/list_templates", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": body})
+	}
+	serve := func(op string, answer func(http.ResponseWriter, docsRequest)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			raw, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "unreadable", http.StatusBadRequest)
+				return
+			}
+			if err := modulekit.VerifyWebhookHeaders(secret, r.Header, raw, time.Now(), 300*time.Second); err != nil {
+				http.Error(w, "bad signature", http.StatusUnauthorized)
+				return
+			}
+			var env struct {
+				RequestID string `json:"request_id"`
+				Input     *struct {
+					TemplateID string            `json:"template_id"`
+					MatterID   string            `json:"matter_id"`
+					Inputs     map[string]string `json:"inputs"`
+					OnBehalfOf string            `json:"on_behalf_of_user_id"`
+				} `json:"input"`
+			}
+			bad := json.Unmarshal(raw, &env) != nil || len(env.RequestID) != 36 || env.Input == nil
+			req := docsRequest{Op: op, RequestID: env.RequestID, HasContext: r.Header.Get(workflows.ContextHeader) != ""}
+			if env.Input != nil {
+				req.TemplateID, req.MatterID, req.Inputs, req.OnBehalfOf = env.Input.TemplateID, env.Input.MatterID, env.Input.Inputs, env.Input.OnBehalfOf
+			}
+			d.mu.Lock()
+			d.requests = append(d.requests, req)
+			down := d.down
+			d.mu.Unlock()
+			if down {
+				http.Error(w, "down", http.StatusInternalServerError)
+				return
+			}
+			if bad {
+				refusal(w, "invalid_input", nil)
+				return
+			}
+			if !req.HasContext {
+				refusal(w, "not_allowed", nil)
+				return
+			}
+			answer(w, req)
+		}
+	}
+	mux.HandleFunc("POST /contracts/generate", serve("generate", func(w http.ResponseWriter, req docsRequest) {
+		d.mu.Lock()
+		refuse, need, noFile, fileID := d.refuse, append([]docsMissing(nil), d.need...), d.noFile, d.fileID
+		d.mu.Unlock()
+		if req.TemplateID == "" || req.MatterID == "" || req.Inputs == nil {
+			refusal(w, "invalid_input", nil)
+			return
+		}
+		if refuse != "" {
+			refusal(w, refuse, need)
+			return
+		}
+		for _, m := range need {
+			if m.Required && req.Inputs[m.Token] == "" {
+				refusal(w, "missing_input", need)
+				return
+			}
+		}
+		files := []map[string]string{}
+		if !noFile {
+			files = append(files, map[string]string{"file_id": fileID, "template_id": req.TemplateID, "arrival_name": "fixture-2026-01-05.docx"})
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true,"result":{"templates":[{"template_id":"tmpl-fixture","name":"Fixture","kind":"template","practice_area_ids":[],"needs_input":[]}]}}`))
-	})
-	mux.HandleFunc("POST /contracts/run_status", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": map[string]any{"run_id": "run-fixture-1", "files": files}})
+	}))
+	mux.HandleFunc("POST /contracts/list_templates", serve("list_templates", func(w http.ResponseWriter, _ docsRequest) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(fmt.Sprintf(`{"ok":true,"result":{"state":"done","files":[{"file_id":%q,"template_id":"tmpl-fixture","arrival_name":"Fixture.docx"}],"error":null}}`, fakeFileID)))
-	})
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"templates":[{"template_id":"tmpl-fixture","name":"Fixture","kind":"template","practice_area_ids":[]}]}}`))
+	}))
 	mux.HandleFunc("POST /events", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
