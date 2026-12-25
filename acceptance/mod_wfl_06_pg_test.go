@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"html"
 	"net/http"
 	"strings"
 	"testing"
@@ -8,8 +9,9 @@ import (
 	"github.com/CharitonMedia/togavsu/pkg/modulekit/coretest"
 )
 
-// MOD-WFL-06 With no documents provider linked, a document step shows "Install the
-// documents module" and the rest of the workflow runs.
+// MOD-WFL-06 With no documents provider linked, a document step is skipped with the
+// "Documents isn't connected" hint and the rest of the workflow runs. After the link
+// is made, Generate finishes the step.
 func TestMODWFL06NoDocumentsProvider(t *testing.T) {
 	k := installed(t) // deliberately no docs fixture / no contract-link
 	k.needs("CORE-30")
@@ -49,20 +51,31 @@ func TestMODWFL06NoDocumentsProvider(t *testing.T) {
 	if doc.DocumentFileID != "" {
 		t.Fatalf("document step produced a file without a provider: %+v", doc)
 	}
-	if doc.Status != "failed" && doc.Status != "skipped" {
-		t.Fatalf("document step status %q, want failed or skipped: %+v", doc.Status, doc)
-	}
-	msg := doc.ErrorMessage + " " + doc.InstallHint
-	if !strings.Contains(msg, "Install the documents module") {
-		t.Fatalf("document error/hint %q, want Install the documents module", msg)
+	if doc.Status != "skipped" || doc.ErrorMessage != hintUnlinked || doc.InstallHint != hintUnlinked {
+		t.Fatalf("document step without a provider: %+v", doc)
 	}
 
 	page := k.want(k.do(coretest.Attorney, "GET", "/matter?matter_id="+w.Matter, w.Matter, nil), http.StatusOK)
-	if !strings.Contains(page.Body, "Install the documents module") {
-		t.Fatalf("matter tab missing install prompt:\n%s", page.Body)
+	if !strings.Contains(page.Body, html.EscapeString(hintUnlinked)) || strings.Contains(page.Body, hintOld) {
+		t.Fatalf("matter tab missing the hint:\n%s", page.Body)
 	}
 	if !strings.Contains(page.Body, "Still runs") {
 		t.Fatalf("matter tab missing surviving task:\n%s", page.Body)
+	}
+	if !strings.Contains(page.Body, "<button>Generate</button>") {
+		t.Fatalf("matter tab offers no Generate on the skipped step:\n%s", page.Body)
+	}
+
+	// An admin installs Documents and links it; Generate then finishes the step.
+	k.installDocsFixture()
+	k.linkDocs()
+	k.retryForm(coretest.Attorney, w.Matter, app.ID, doc.ID, nil)
+	doc = k.docStep(coretest.Attorney, w.Matter, app.ID)
+	if doc.Status != "done" || doc.DocumentFileID != k.docsFakeFile || doc.ErrorMessage != "" || doc.InstallHint != "" {
+		t.Fatalf("document step after linking: %+v", doc)
+	}
+	if page := k.matterPage(coretest.Attorney, w.Matter); strings.Contains(page, html.EscapeString(hintUnlinked)) {
+		t.Fatalf("matter tab still shows the hint after the document was made:\n%s", page)
 	}
 }
 
@@ -78,11 +91,11 @@ func TestMODWFL06LinkedProviderNoInstallPrompt(t *testing.T) {
 		t.Fatalf("linked provider produced no file: %+v", doc)
 	}
 	msg := doc.ErrorMessage + " " + doc.InstallHint
-	if strings.Contains(msg, "Install the documents module") {
+	if strings.Contains(msg, hintUnlinked) || strings.Contains(msg, hintOld) {
 		t.Fatalf("linked provider still shows install prompt: %+v", doc)
 	}
 	page := k.want(k.do(coretest.Attorney, "GET", "/matter?matter_id="+w.Matter, w.Matter, nil), http.StatusOK)
-	if strings.Contains(page.Body, "Install the documents module") {
+	if strings.Contains(page.Body, html.EscapeString(hintUnlinked)) || strings.Contains(page.Body, hintOld) {
 		t.Fatalf("matter tab shows install prompt with provider linked:\n%s", page.Body)
 	}
 }

@@ -35,5 +35,5 @@ Rules shared by every contract:
 | --- | --- | --- | --- |
 | phone.provider.v1 | phone-zoom, phone-google | phone | many providers per firm |
 | meetings.provider.v1 | phone-zoom, phone-google | phone | many providers per firm |
-| documents.generate.v1 | documents 1.1.0 | workflows | one provider per firm |
+| documents.generate.v1 | documents 1.2.0 | workflows | one provider per firm |
 | signature.request.v1 | lawpay-docuseal 1.1.0 | mo-estate-planning | one provider per firm |

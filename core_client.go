@@ -144,7 +144,7 @@ func areaList(m map[string]string) []area {
 }
 
 func (s *Server) directoryUsers(ctx context.Context, tok string) ([]dirUser, error) {
-	return listAll[dirUser](ctx, s, "/api/v1/users/directory", nil, tok)
+	return listAll[dirUser](ctx, s, "/api/v1/user-directory", nil, tok)
 }
 
 // matterAccessible reports whether the viewer may see the matter. A core not_found

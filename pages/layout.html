@@ -13,6 +13,7 @@
 <h1>{{.Title}}</h1>
 {{if .Matter}}<p class="matter">{{.Matter.Number}} {{.Matter.Name}}{{if eq .Matter.Status "closed"}} <span class="tag">Closed</span>{{end}}</p>{{end}}
 {{if .Message}}<p class="note">{{.Message}}</p>{{end}}
+{{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
 {{end}}
 
 {{define "foot"}}</main>
@@ -32,11 +33,10 @@
 </head>
 <body>
 <main>
-{{if eq .Status 404}}<h1>Not found</h1>
+{{if .NotFound}}<h1>Not found</h1>
 <p>This page isn't available to you.</p>
 {{else}}<h1>That didn't work</h1>
-<p class="error">{{index .Body "message"}}</p>
-<p><a href="javascript:history.back()">Go back</a></p>
+<p class="error" role="alert">{{index .Body "message"}}</p>
 {{end}}
 </main>
 </body>

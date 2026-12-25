@@ -26,18 +26,23 @@
 <button>Move</button></form></td>
 </tr>{{end}}
 </tbody></table>{{end}}{{end}}{{end}}
-{{define "matter.steps"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{if $d.Selected}}{{if hasHint $d.Steps}}<p class="error">Install the documents module</p>{{end}}
+{{define "matter.steps"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{if $d.Selected}}{{if hasHint $d.Steps}}<p class="error">{{docHint}}</p>{{end}}
 {{if not $d.Steps}}<p>No steps.</p>{{else}}
 <table><thead><tr><th>Step</th><th>Kind</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
-{{range $d.Steps}}<tr>
-<td>{{.Title}}{{if or .InstallHint (eq .ErrorMessage "Install the documents module")}} <span class="error">Install the documents module</span>{{end}}</td>
-<td>{{.Kind}}</td>
-<td>{{with .DueOn}}{{.}}{{else}}None{{end}}</td>
-<td><span class="tag">{{.Status}}</span>{{if .ErrorMessage}} <small class="error">{{.ErrorMessage}}</small>{{end}}</td>
-<td>{{if eq .Status "failed"}}
-<form method="post" action="{{prefix}}/api/steps/{{.ID}}/retry" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
+{{range $st := $d.Steps}}<tr>
+<td>{{$st.Title}}{{if $st.InstallHint}} <span class="error">{{$st.InstallHint}}</span>{{end}}</td>
+<td>{{$st.Kind}}</td>
+<td>{{with $st.DueOn}}{{.}}{{else}}None{{end}}</td>
+<td><span class="tag">{{$st.Status}}</span>{{if and $st.ErrorMessage (not $st.InstallHint)}} <small class="{{if $st.Waiting}}muted{{else}}error{{end}}">{{$st.ErrorMessage}}</small>{{end}}{{if $st.HasFile}} <a href="/files/{{$st.FileID}}" target="_blank" rel="noopener">Open document</a>{{end}}</td>
+<td>{{with $st.Runnable}}
+<form method="post" action="{{prefix}}/api/steps/{{$st.ID}}/retry" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}">{{template "ctx" $c}}
 <input type="hidden" name="_return" value="/matter?matter_id={{$m.ID}}&application_id={{$d.Selected}}">
-<button>Retry</button></form>{{end}}</td>
+{{range $st.DocumentMissing}}<label>{{.Label}}
+{{if eq .Type "long_text"}}<textarea name="{{.Name}}"{{if .Required}} required{{end}}></textarea>
+{{else if eq .Type "date"}}<input type="date" name="{{.Name}}"{{if .Required}} required{{end}}>
+{{else if .Options}}<select name="{{.Name}}"{{if .Required}} required{{end}}><option value=""></option>{{range .Options}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+{{else}}<input type="text" name="{{.Name}}"{{if .Required}} required{{end}}>{{end}}</label>
+{{end}}<button>{{.}}</button></form>{{end}}</td>
 </tr>{{end}}
 </tbody></table>{{end}}{{end}}{{end}}
 {{define "matter.messages"}}{{$c := .Context}}{{$m := .Matter}}{{$d := .Data}}{{range $d.Drafts}}

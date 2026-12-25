@@ -1,28 +1,81 @@
 # documents.generate.v1
 
-Generate a draft document from one of the firm's templates on a matter. Provided by documents 1.1.0, consumed by
-workflows (document steps). One provider per firm. Generation follows the documents module's own rules (its
-SPEC.md): tokens resolve through the core with the caller's context token, a run never ships an unresolved token,
-output is a new core file with status draft, and Doc Tender names and files it.
+Documents provides this contract and Workflows consumes it. The Workflows repository keeps the same text. A change here is a change to both.
 
-## Operations the provider serves
+Workflows calls the core at `POST /api/v1/modules/contracts/documents.generate.v1/{operation}`. The core signs the body and posts it to Documents, with the person's context token when there is one. Both operations need a firm user's context token.
 
-- **list_templates** `{ "query": string|null, "practice_area_id": string|null, "include_packages": bool }`
-  returns `{ "templates": [ { "template_id": "...", "name": "...", "kind": "template" | "package",
-  "practice_area_ids": ["..."], "needs_input": [ { "token": "...", "label": "...", "type": "text" | "date" |
-  "number" | "choice", "choices": ["..."] } ] } ] }`. Archived templates are left out. `needs_input` lists the
-  tokens the matter's records can't fill, which the caller must supply.
-- **generate** `{ "template_id": "...", "matter_id": "...", "inputs": { "<token>": "<value>" },
-  "on_behalf_of_user_id": string|null }` returns `{ "run_id": "...", "files": [ { "file_id": "...",
-  "template_id": "...", "arrival_name": "..." } ] }`. A package returns every file or fails whole. With a context
-  token the run acts as that viewer; from a service call it acts as the documents module's service principal and
-  records `on_behalf_of_user_id` as the author when given. Errors add `missing_input` (with `message` naming each
-  missing token's label), `template_archived`, and `matter_closed` when the template refuses closed matters.
-- **run_status** `{ "run_id": "..." }` returns `{ "state": "done" | "failed", "files": [...], "error":
-  {code, message} | null }`. `generate` is synchronous; this exists so a consumer that lost the response can
-  recover it without generating twice (and `request_id` already prevents a second run).
+Every answer is HTTP 200 with `ok` true or false. A bad signature is HTTP 401.
 
-## Events (provider to consumer)
+## `list_templates`
 
-- **document.generated:** `{ "run_id", "matter_id", "template_id", "file_ids": ["..."] }`, sent for every run
-  started through this contract, after the files are published.
+Request:
+
+```json
+{"request_id": "<uuid>", "input": {}}
+```
+
+Answer, active templates only, sorted by name:
+
+```json
+{"ok": true, "result": {"templates": [
+  {"template_id": "<id>", "name": "Entry of appearance", "kind": "template", "practice_area_ids": ["<id>"]}
+]}}
+```
+
+## `generate`
+
+Request. `on_behalf_of_user_id` is optional and informational. The person in the context token is always the author.
+
+```json
+{"request_id": "<uuid>", "input": {
+  "template_id": "<id>",
+  "matter_id": "<uuid>",
+  "inputs": {"<token>": "<text value>"},
+  "on_behalf_of_user_id": "<uuid or null>"
+}}
+```
+
+Keys in `inputs`:
+
+- a template token, such as `school_name`
+- `answers.<question>` for a template question
+- `client_contact_id` to choose the client when the matter has more than one
+
+All values are strings. A yes or no value is `"yes"` or `"no"`. A date is `"YYYY-MM-DD"`. An empty `inputs` object is valid.
+
+Answer. `files` always holds exactly one file, the DOCX:
+
+```json
+{"ok": true, "result": {"run_id": "<id>", "files": [
+  {"file_id": "<uuid>", "template_id": "<id>", "arrival_name": "entry-of-appearance-2026-01-05.docx"}
+]}}
+```
+
+## Refusals
+
+```json
+{"ok": false, "error": {"code": "missing_input", "message": "<plain words for staff>", "missing": [
+  {"token": "client_contact_id", "label": "Client", "type": "choice", "required": true,
+   "choices": [{"value": "<uuid>", "label": "Avery Sample"}]},
+  {"token": "school_name", "label": "school_name", "type": "text", "required": true, "choices": []}
+]}}
+```
+
+- `missing` is present only with `missing_input`. It is the full list of values to send on the next call, including any that were sent correctly this time. Values are never saved, so the caller sends all of them again.
+- `type` is `text`, `long_text`, `number`, `money`, `date`, `yes_no`, or `choice`. `choices` is empty unless `type` is `choice`.
+
+| Code | Meaning |
+| --- | --- |
+| `missing_input` | The matter can't fill every value. See `missing`. |
+| `template_archived` | The template, or a part it uses, is archived. |
+| `not_found` | The template doesn't exist, or the person can't open the matter. |
+| `not_allowed` | No context token, an invalid one, or a person who isn't firm staff. |
+| `invalid_input` | The request or the template is wrong. Sending it again won't help until one is fixed. |
+| `unsupported` | Unknown operation, or the template needs a repeating list, which only the Documents screen can collect. |
+| `unavailable` | Temporary. Safe to try again. |
+
+## Repeats
+
+The same caller and `request_id` never make a second document once one has been made: the first result comes back. A refusal is not kept, so the same `request_id` may be sent again with new `inputs`. A call that arrives while the first is still running gets `unavailable`.
+
+There is no package support, no `run_status` operation, and no `document.generated` event.

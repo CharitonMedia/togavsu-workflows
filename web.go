@@ -194,19 +194,45 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if status == http.StatusBadGateway {
 		s.c.Log.Printf("workflows: %s %s: %v", r.Method, r.URL.Path, err)
 	}
+	// A person's form names the page to go back to. A refusal they can act on goes back
+	// to that page with its message. One the page itself would also refuse (not signed
+	// in, not found, the core unreachable) is drawn as a page here. Neither shows JSON.
+	if ret := wantsPage(r); ret != "" {
+		msg, _ := body["message"].(string)
+		if (status == http.StatusUnprocessableEntity || status == http.StatusConflict) && msg != "" && s.back(w, r, ret, "error", msg) {
+			return
+		}
+		s.render(w, status, "error", struct {
+			NotFound bool
+			Body     map[string]any
+		}{status == http.StatusNotFound, body})
+		return
+	}
 	writeJSON(w, status, body)
 }
 
+// back sends a form post to the page it names, with the frame's context and, when key
+// is set, one more query value. It reports false when the page address can't be read.
+func (s *Server) back(w http.ResponseWriter, r *http.Request, ret, key, value string) bool {
+	u, err := url.Parse(ret)
+	if err != nil {
+		return false
+	}
+	q := u.Query()
+	q.Del("error")
+	q.Del("message")
+	q.Set("context", contextToken(r))
+	if key != "" {
+		q.Set(key, value)
+	}
+	u.RawQuery = q.Encode()
+	http.Redirect(w, r, Prefix+u.String(), http.StatusSeeOther)
+	return true
+}
+
 func (s *Server) done(w http.ResponseWriter, r *http.Request, status int, v any) {
-	if ret := wantsPage(r); ret != "" {
-		u, err := url.Parse(ret)
-		if err == nil {
-			q := u.Query()
-			q.Set("context", contextToken(r))
-			u.RawQuery = q.Encode()
-			http.Redirect(w, r, Prefix+u.String(), http.StatusSeeOther)
-			return
-		}
+	if ret := wantsPage(r); ret != "" && s.back(w, r, ret, "", "") {
+		return
 	}
 	writeJSON(w, status, v)
 }
@@ -292,13 +318,14 @@ var pages = template.Must(template.New("pages").Funcs(template.FuncMap{
 		return Prefix + p + "?" + q.Encode()
 	},
 	"prefix":  func() string { return Prefix },
+	"docHint": func() string { return documentsInstallHint },
 	"coreCSS": func() string { return modulekit.CoreStylesheet },
 	"list":    func(v ...string) []string { return v },
 	"join":    strings.Join,
 	"eq":      func(a, b string) bool { return a == b },
 	"hasHint": func(steps []AppliedStep) bool {
 		for _, st := range steps {
-			if st.InstallHint != "" || strings.Contains(st.ErrorMessage, "Install the documents module") {
+			if st.InstallHint != "" {
 				return true
 			}
 		}
@@ -351,6 +378,8 @@ type pageData struct {
 	Matter  *coreMatter
 	Data    any
 	Message string
+	// Error is why the form this page just posted was refused.
+	Error string
 	// Layout is the screen's panels in the viewer's order, on screens drawn as panels.
 	Layout *screenLayout
 }

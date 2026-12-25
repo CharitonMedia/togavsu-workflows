@@ -2,7 +2,7 @@
 # messages, applied to a matter by hand or by trigger, plus the firm's tasks.
 id: workflows
 name: Workflows
-version: "1.0.2"
+version: "1.0.3"
 author: Chariton Media
 homepage: https://github.com/CharitonMedia/togavsu-workflows
 license: Same as Togavsu
@@ -181,6 +181,16 @@ help:
         **Where it is:** the home **Tasks** tab, the matter **Workflow** tab, and admin
         **Workflow templates**.
 
+        **Document steps:** a document step asks Documents for its document when the
+        workflow is applied, and links to the file when it is done. If Documents needs a
+        value the matter can't fill, the step shows a field for each one: fill them in
+        and press **Retry**. The values go to Documents and are not kept, so a second
+        refusal asks for them again. A step that a trigger made waits for a person:
+        press **Generate** on the matter **Workflow** tab, and the document is made in
+        your name. If Documents isn't connected, the step is skipped and the rest of
+        the workflow runs. After an admin installs Documents and links it to Workflows
+        on the Modules page, press **Generate**.
+
         Each Workflows screen can be arranged with Customize: move or hide panels and save
         setups. Agents read and change a screen's layout with GET and PUT
         `/api/v1/me/layout?page=m.workflows.<page>`, or with the layout endpoints on
@@ -194,7 +204,8 @@ help:
       covers: [/modules/workflows/tabs/templates]
       body: |
         Admins keep versioned lists of tasks, deadlines, calendar events, documents and
-        messages, timed from named milestones in business or calendar days.
+        messages, timed from named milestones in business or calendar days. A document
+        step names its document template, picked by name from the Documents list.
 
         Applying takes the current version; later edits never change a matter it was
         already applied to. Message steps draft for a person by default; mark one

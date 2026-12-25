@@ -12,7 +12,7 @@ import (
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request, v viewer, name, title string, m *coreMatter, data any) {
 	s.render(w, http.StatusOK, name, pageData{Title: title, Context: contextToken(r), CSRF: r.Header.Get(modulekit.FrameSessionCSRFHeader), Viewer: v, Matter: m,
-		Data: data, Message: r.URL.Query().Get("message")})
+		Data: data, Message: r.URL.Query().Get("message"), Error: r.URL.Query().Get("error")})
 }
 
 func (s *Server) pageMatter(r *http.Request, v viewer) (coreMatter, error) {
@@ -148,7 +148,24 @@ func (s *Server) templatePage(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, r, err)
 		return
 	}
-	s.screen(w, r, v, "template", layoutTemplate, view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas), "Events": triggerEvents})
+	// The page opens whether or not Documents answers; the notice takes the select's place.
+	docs, notice := s.documentTemplates(r.Context(), v.Token)
+	names := map[string]string{}
+	for _, d := range docs {
+		names[d.TemplateID] = d.Name
+	}
+	docNames := map[string]string{}
+	for _, st := range view.Steps {
+		if st.Kind != "document" || st.DocumentTemplateID == nil || *st.DocumentTemplateID == "" {
+			continue
+		}
+		docNames[st.ID] = *st.DocumentTemplateID
+		if n := names[*st.DocumentTemplateID]; n != "" {
+			docNames[st.ID] = n
+		}
+	}
+	s.screen(w, r, v, "template", layoutTemplate, view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas), "Events": triggerEvents,
+		"DocTemplates": docs, "DocNotice": notice, "DocNames": docNames})
 }
 
 func (s *Server) quickTaskPage(w http.ResponseWriter, r *http.Request, v viewer) {

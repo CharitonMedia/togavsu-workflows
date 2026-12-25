@@ -28,21 +28,22 @@ type applicationRec struct {
 }
 
 type stepRec struct {
-	ID              string `json:"id"`
-	Kind            string `json:"kind"`
-	Title           string `json:"title"`
-	MilestoneKey    string `json:"milestone_key"`
-	Status          string `json:"status"`
-	DueOn           string `json:"due_on"`
-	TaskID          string `json:"task_id"`
-	DeadlineID      string `json:"deadline_id"`
-	CalendarEventID string `json:"calendar_event_id"`
-	DocumentFileID  string `json:"document_file_id"`
-	MessageDraftID  string `json:"message_draft_id"`
-	ErrorMessage    string `json:"error_message"`
-	InstallHint     string `json:"install_hint"`
-	OffsetDays      int    `json:"offset_days"`
-	OffsetUnit      string `json:"offset_unit"`
+	ID              string        `json:"id"`
+	Kind            string        `json:"kind"`
+	Title           string        `json:"title"`
+	MilestoneKey    string        `json:"milestone_key"`
+	Status          string        `json:"status"`
+	DueOn           string        `json:"due_on"`
+	TaskID          string        `json:"task_id"`
+	DeadlineID      string        `json:"deadline_id"`
+	CalendarEventID string        `json:"calendar_event_id"`
+	DocumentFileID  string        `json:"document_file_id"`
+	MessageDraftID  string        `json:"message_draft_id"`
+	ErrorMessage    string        `json:"error_message"`
+	InstallHint     string        `json:"install_hint"`
+	DocumentMissing []docsMissing `json:"document_missing"`
+	OffsetDays      int           `json:"offset_days"`
+	OffsetUnit      string        `json:"offset_unit"`
 }
 
 type milestoneRec struct {

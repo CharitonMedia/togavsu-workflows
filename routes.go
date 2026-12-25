@@ -81,7 +81,8 @@ func (s *Server) routes() []route {
 			Body: moveMilestoneInput{}, Required: []string{"occurs_on"}},
 		{Method: "POST", Path: "/api/applications/{id}/milestones/{key}/move", Op: "moveMilestone", Summary: "Move a matter milestone date (occurs_on); open steps follow", h: s.moveMilestoneAPI,
 			Body: moveMilestoneInput{}, Required: []string{"occurs_on"}},
-		{Method: "POST", Path: "/api/steps/{id}/retry", Op: "retryStep", Summary: "Retry a failed applied step", h: s.retryStepAPI},
+		{Method: "POST", Path: "/api/steps/{id}/retry", Op: "retryStep", Summary: "Retry a failed applied step, or generate a document step that was skipped or waits; inputs carries the values Documents asked for", h: s.retryStepAPI,
+			Body: retryInput{}},
 
 		// Tasks.
 		{Method: "GET", Path: "/api/tasks", Op: "listTasks", Summary: "List tasks (scope mine|team, status, matter_id, assignee_user_id, q)", h: s.listTasksAPI,
