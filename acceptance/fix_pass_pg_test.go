@@ -199,7 +199,8 @@ func TestTasksOnClosedMattersRemainVisible(t *testing.T) {
 	k := installed(t)
 	w := k.world()
 	k.createTask(coretest.Attorney, w.Matter, "Review closed Sample matter", k.Attorney.ID, "2026-03-02")
-	k.Admin.Must(http.StatusOK, "POST", "/api/v1/matters/"+w.Matter+"/close", map[string]string{"closed_on": "2026-11-19"})
+	// Core rejects a closed_on before the matter's opened_on, so close on the day it opened.
+	k.Admin.Must(http.StatusOK, "POST", "/api/v1/matters/"+w.Matter+"/close", map[string]string{"closed_on": w.OpenedOn})
 	if !tasksMention(k.listTasks(coretest.Attorney, ""), w.Matter, "Review closed Sample matter") {
 		t.Fatal("closed matter task disappeared")
 	}
