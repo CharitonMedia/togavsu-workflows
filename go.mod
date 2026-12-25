@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/CharitonMedia/togavsu v1.0.1-rc.2.0.20261219185912-f9ee144ac4d4
+	github.com/CharitonMedia/togavsu-documents v1.1.2-rc.1.0.20261224135453-1a7b0836009b
 	github.com/jackc/pgx/v5 v5.13.0
 )
 
