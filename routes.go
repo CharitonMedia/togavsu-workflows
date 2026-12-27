@@ -91,7 +91,7 @@ func (s *Server) routes() []route {
 		{Method: "GET", Path: "/api/widget/my-tasks", Op: "listMyOpenTasks", Summary: "My open tasks for the widget", h: s.widgetTasksAPI},
 		{Method: "POST", Path: "/api/tasks", Op: "createTask", Summary: "Create a firm task (title, matter_id, assignee_user_id, due_on)", h: s.createTaskAPI,
 			Body: taskInput{}, Required: []string{"title", "matter_id", "assignee_user_id"}, Created: true},
-		{Method: "GET", Path: "/api/tasks/{id}", Op: "getTask", Summary: "Get a task", h: s.getTaskAPI},
+		{Method: "GET", Path: "/api/tasks/{id}", Op: "getTask", Summary: "Get a task with comments, author IDs and timestamps", h: s.getTaskAPI},
 		{Method: "PATCH", Path: "/api/tasks/{id}", Op: "updateTaskStatus", Summary: "Update a task status (open, done, waived)", h: s.patchTaskAPI,
 			Body: taskStatusInput{}, Required: []string{"status"}},
 		{Method: "POST", Path: "/api/tasks/{id}", Op: "updateTaskStatusByPost", Summary: "Update a task status (form post)", h: s.patchTaskAPI,

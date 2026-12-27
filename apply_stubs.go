@@ -605,3 +605,32 @@ func itoa(n int) string {
 	}
 	return string(b[i:])
 }
+
+// taskDetail reads comments only after the ordinary task and matter checks.
+type taskDetail struct {
+	Task
+	Comments []TaskComment `json:"comments"`
+}
+
+func (s *Server) taskWithComments(ctx context.Context, v viewer, id string) (taskDetail, error) {
+	t, err := s.getTask(ctx, v, id)
+	if err != nil {
+		return taskDetail{}, err
+	}
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT id,author_user_id,body,created_at FROM task_comments WHERE task_id=$1 ORDER BY created_at,id`, t.ID)
+	if err != nil {
+		return taskDetail{}, err
+	}
+	defer rows.Close()
+	result := taskDetail{Task: t, Comments: []TaskComment{}}
+	for rows.Next() {
+		c := TaskComment{TaskID: t.ID}
+		var created time.Time
+		if err := rows.Scan(&c.ID, &c.AuthorUserID, &c.Body, &created); err != nil {
+			return taskDetail{}, err
+		}
+		c.CreatedAt = created.UTC().Format(time.RFC3339)
+		result.Comments = append(result.Comments, c)
+	}
+	return result, rows.Err()
+}

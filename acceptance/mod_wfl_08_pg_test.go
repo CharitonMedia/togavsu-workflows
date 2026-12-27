@@ -81,9 +81,20 @@ func TestMODWFL08ScreenActionsHaveAPI(t *testing.T) {
 	_ = k.searchTasks(coretest.Attorney, "Smoke")
 	opened := time.Now().UTC().Format(time.DateOnly)
 	task := k.createTask(coretest.Attorney, w.Matter, "Agent add task", k.Attorney.ID, opened)
-	k.want(k.do(coretest.Attorney, "POST", "/api/tasks/"+task.ID+"/comments", w.Matter, map[string]any{
+	posted := k.want(k.do(coretest.Attorney, "POST", "/api/tasks/"+task.ID+"/comments", w.Matter, map[string]any{
 		"body": "agent comment",
 	}), http.StatusCreated)
+	var comment workflows.TaskComment
+	k.decode(posted, &comment)
+	var detail struct{ Comments []workflows.TaskComment }
+	k.decode(k.want(k.do(coretest.Attorney, "GET", "/api/tasks/"+task.ID, w.Matter, nil), http.StatusOK), &detail)
+	if len(detail.Comments) != 1 || detail.Comments[0] != comment || comment.AuthorUserID != k.Attorney.ID || comment.CreatedAt == "" || comment.Body != "agent comment" {
+		t.Fatalf("comment readback: %+v", detail)
+	}
+	page := k.want(k.do(coretest.Attorney, "GET", "/tasks?task_id="+task.ID, w.Matter, nil), http.StatusOK)
+	if !strings.Contains(string(page.Body), "agent comment") {
+		t.Fatal("missing comment on task page")
+	}
 	k.want(k.do(coretest.Attorney, "GET", "/api/matters/"+w.Matter+"/applications", w.Matter, nil), http.StatusOK)
 	k.want(k.do(coretest.Attorney, "GET", "/api/runs?matter_id="+w.Matter, w.Matter, nil), http.StatusOK)
 }

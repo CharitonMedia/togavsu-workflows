@@ -7,3 +7,5 @@ A Togavsu marketplace module (`workflows`). Gives each practice area its standar
 The spec is [docs/SPEC.md](docs/SPEC.md), from section 12 of the Togavsu modules PRD, batch 2. Build rules are in [AGENTS.md](AGENTS.md).
 
 License: Same as Togavsu; see LICENSE.
+
+From Tasks, open **Comments** beside a task to read its history or add a comment. Each entry shows its author and UTC timestamp. GET /api/tasks/{id} includes a comments array ordered by creation time and ID. POST /api/tasks/{id}/comments accepts a nonempty body field.

@@ -19,7 +19,7 @@
 {{define "tasks.list"}}{{$c := .Context}}{{$d := .Data}}{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}
 <table><thead><tr><th>Title</th><th>Matter</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
 {{range $d.Tasks}}<tr>
-<td>{{.Title}}</td>
+<td>{{.Title}} <a href="{{prefix}}/tasks?task_id={{.ID}}&amp;context={{$c}}">Comments</a></td>
 <td>{{.MatterNumber}} {{.MatterName}}</td>
 <td>{{with .DueOn}}{{.}}{{else}}None{{end}}</td>
 <td><span class="tag">{{.Status}}</span></td>
@@ -55,3 +55,18 @@
 {{define "search.results"}}{{$d := .Data}}{{if not $d.Tasks}}<p>No tasks match.</p>{{else}}<ul>
 {{range $d.Tasks}}<li>{{.Title}} <small class="muted">{{.MatterNumber}} {{.MatterName}}</small> <span class="tag">{{.Status}}</span></li>{{end}}
 </ul>{{end}}{{end}}
+
+{{define "comments"}}{{template "head" .}}
+<h2>{{.Data.Task.Title}}</h2>
+{{range .Data.Task.Comments}}
+<article><strong>{{with index $.Data.Names .AuthorUserID}}{{.}}{{else}}{{.AuthorUserID}}{{end}}</strong>
+<time datetime="{{.CreatedAt}}">{{.CreatedAt}}</time>
+<p class="comment-body">{{.Body}}</p></article>
+{{else}}<p>No comments yet.</p>{{end}}
+<form method="post" action="{{prefix}}/api/tasks/{{.Data.Task.ID}}/comments">
+<input type="hidden" name="csrf" value="{{.CSRF}}">{{template "ctx" .Context}}
+<input type="hidden" name="_return" value="/tasks?task_id={{.Data.Task.ID}}">
+<label>New comment <textarea name="body" required></textarea></label>
+<button>Add comment</button></form>
+<a href="{{prefix}}/tasks?context={{.Context}}">Back to tasks</a>
+{{template "foot" .}}{{end}}
