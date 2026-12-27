@@ -132,12 +132,13 @@ func fakeDirectory(t *testing.T, users []dirUser) *httptest.Server {
 func TestNormalizeAssignee(t *testing.T) {
 	core := fakeDirectory(t, dirUsers())
 	defer core.Close()
-	s := New(Config{Core: core.URL, Token: "test-token"})
+	s := New(Config{Core: core.URL, Token: runtimeToken()})
+	ctxTok := runtimeToken()
 	ctx := context.Background()
 
 	t.Run("eligible named user is kept", func(t *testing.T) {
 		id := "u-atty"
-		rule, assignee, err := s.normalizeAssignee(ctx, "tok", "named_user", &id)
+		rule, assignee, err := s.normalizeAssignee(ctx, ctxTok, "named_user", &id)
 		if err != nil {
 			t.Fatalf("err = %v", err)
 		}
@@ -147,7 +148,7 @@ func TestNormalizeAssignee(t *testing.T) {
 	})
 	t.Run("client assignee is refused", func(t *testing.T) {
 		id := "u-client"
-		_, _, err := s.normalizeAssignee(ctx, "tok", "named_user", &id)
+		_, _, err := s.normalizeAssignee(ctx, ctxTok, "named_user", &id)
 		if err == nil || !strings.Contains(err.Error(), "not an eligible assignee") {
 			t.Fatalf("err = %v, want an eligibility refusal", err)
 		}
@@ -157,33 +158,33 @@ func TestNormalizeAssignee(t *testing.T) {
 	})
 	t.Run("inactive attorney is refused", func(t *testing.T) {
 		id := "u-inactive"
-		_, _, err := s.normalizeAssignee(ctx, "tok", "named_user", &id)
+		_, _, err := s.normalizeAssignee(ctx, ctxTok, "named_user", &id)
 		if err == nil || !strings.Contains(err.Error(), "not an eligible assignee") {
 			t.Fatalf("err = %v, want an eligibility refusal", err)
 		}
 	})
 	t.Run("unknown user is refused", func(t *testing.T) {
 		id := "u-ghost"
-		_, _, err := s.normalizeAssignee(ctx, "tok", "named_user", &id)
+		_, _, err := s.normalizeAssignee(ctx, ctxTok, "named_user", &id)
 		if err == nil || !strings.Contains(err.Error(), "not an eligible assignee") {
 			t.Fatalf("err = %v, want an eligibility refusal", err)
 		}
 	})
 	t.Run("named_user with no assignee is refused", func(t *testing.T) {
-		_, _, err := s.normalizeAssignee(ctx, "tok", "named_user", nil)
+		_, _, err := s.normalizeAssignee(ctx, ctxTok, "named_user", nil)
 		if err == nil || err.Error() != namedAssigneeRequired {
 			t.Fatalf("err = %v, want %q", err, namedAssigneeRequired)
 		}
 	})
 	t.Run("unknown rule is refused", func(t *testing.T) {
-		_, _, err := s.normalizeAssignee(ctx, "tok", "owner", nil)
+		_, _, err := s.normalizeAssignee(ctx, ctxTok, "owner", nil)
 		if err == nil || err.Error() != assigneeRuleRefusal {
 			t.Fatalf("err = %v, want %q", err, assigneeRuleRefusal)
 		}
 	})
 	t.Run("non-named rule drops any assignee", func(t *testing.T) {
 		id := "u-client"
-		rule, assignee, err := s.normalizeAssignee(ctx, "tok", "responsible_attorney", &id)
+		rule, assignee, err := s.normalizeAssignee(ctx, ctxTok, "responsible_attorney", &id)
 		if err != nil {
 			t.Fatalf("err = %v", err)
 		}
