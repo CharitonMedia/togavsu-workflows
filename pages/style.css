@@ -21,3 +21,4 @@ body.widget ul { margin: 0; padding-left: 1rem; }
 /* Screen layouts: panels in the viewer's order, with the core's setup bar. */
 main:has(.matter-grid) { max-width: 72rem; }
 .panel-head h2 { margin-top: 0; }
+.comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }

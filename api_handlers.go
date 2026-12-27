@@ -257,7 +257,7 @@ func (s *Server) widgetTasksAPI(w http.ResponseWriter, r *http.Request, v viewer
 }
 
 func (s *Server) getTaskAPI(w http.ResponseWriter, r *http.Request, v viewer) {
-	t, err := s.getTask(r.Context(), v, r.PathValue("id"))
+	t, err := s.taskWithComments(r.Context(), v, r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

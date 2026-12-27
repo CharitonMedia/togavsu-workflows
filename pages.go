@@ -28,6 +28,23 @@ func (s *Server) pageMatter(r *http.Request, v viewer) (coreMatter, error) {
 
 func (s *Server) tasksPage(w http.ResponseWriter, r *http.Request, v viewer) {
 	q := r.URL.Query()
+	if id := q.Get("task_id"); id != "" {
+		detail, err := s.taskWithComments(r.Context(), v, id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		names := map[string]string{}
+		if len(detail.Comments) > 0 {
+			if users, err := s.directoryUsers(r.Context(), v.Token); err == nil {
+				for _, user := range users {
+					names[user.ID] = user.Name
+				}
+			}
+		}
+		s.page(w, r, v, "comments", "Task comments", nil, map[string]any{"Task": detail, "Names": names})
+		return
+	}
 	scope := q.Get("scope")
 	if scope == "" {
 		scope = "mine"
