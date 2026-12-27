@@ -131,7 +131,7 @@ func (s *Server) getAppliedStep(ctx context.Context, id string) (AppliedStep, er
 type taskInput struct {
 	Title          string  `json:"title" doc:"Task title"`
 	MatterID       string  `json:"matter_id" doc:"Matter the task belongs to"`
-	AssigneeUserID string  `json:"assignee_user_id" doc:"User the task is assigned to"`
+	AssigneeUserID string  `json:"assignee_user_id" doc:"User the task is assigned to; an active admin, attorney or staff user"`
 	DueOn          *string `json:"due_on" doc:"Due date (YYYY-MM-DD)"`
 	Status         string  `json:"status" doc:"Ignored on create; new tasks are open"`
 }
@@ -143,6 +143,15 @@ func (s *Server) createTask(ctx context.Context, v viewer, in taskInput) (Task, 
 	}
 	if !s.matterAccessible(ctx, v.Token, in.MatterID) {
 		return Task{}, notFound()
+	}
+	// The picker lists only eligible internal roles; the endpoint holds the same line
+	// so a direct call cannot assign a client, an accountant or an inactive user.
+	eligible, name, err := s.assigneeEligible(ctx, v.Token, in.AssigneeUserID)
+	if err != nil {
+		return Task{}, err
+	}
+	if !eligible {
+		return Task{}, unprocessable(assigneeRefusal(name), nil)
 	}
 	now := s.now()
 	t := Task{ID: newID(), MatterID: in.MatterID, Title: title, AssigneeUserID: in.AssigneeUserID, DueOn: in.DueOn, Status: "open", CreatedAt: now.Format(time.RFC3339), UpdatedAt: now.Format(time.RFC3339), CreatedBy: &v.UserID}

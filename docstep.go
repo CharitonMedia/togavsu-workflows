@@ -72,8 +72,10 @@ func (st AppliedStep) FileID() string {
 	return *st.DocumentFileID
 }
 
-// Runnable is the button a person can press on the step: "Retry" for a failed step,
-// "Generate" for a document step that was skipped or waits, or empty.
+// Runnable is the button a person can press on the step: "Retry" for a failed step
+// or a step that waits on what the firm must still supply (a missing assignee, an
+// undated milestone), "Generate" for a document step that was skipped or waits, or
+// empty.
 func (st AppliedStep) Runnable() string {
 	if st.HasFile() {
 		return ""
@@ -84,7 +86,18 @@ func (st AppliedStep) Runnable() string {
 	if st.Kind == "document" && (st.Status == "skipped" || st.Status == "open") {
 		return "Generate"
 	}
+	if st.Status == "open" && st.ErrorMessage != "" && st.Kind != "document" && !st.materialized() {
+		return "Retry"
+	}
 	return ""
+}
+
+// materialized reports whether the step already made the core record it stands for.
+func (st AppliedStep) materialized() bool {
+	return (st.TaskID != nil && *st.TaskID != "") ||
+		(st.DeadlineID != nil && *st.DeadlineID != "") ||
+		(st.CalendarEventID != nil && *st.CalendarEventID != "") ||
+		(st.MessageDraftID != nil && *st.MessageDraftID != "")
 }
 
 // Waiting reports whether the step's message is a note, not a failure.

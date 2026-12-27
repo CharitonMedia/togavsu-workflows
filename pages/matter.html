@@ -61,7 +61,7 @@
 <input type="hidden" name="matter_id" value="{{$m.ID}}">
 <label>Title <input name="title" required></label>
 <label>Assignee <select name="assignee_user_id" required>
-{{range $d.Users}}{{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+{{range $d.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 </select></label>
 <label>Due <input type="date" name="due_on"></label>
 <button>Save task</button>
@@ -79,7 +79,7 @@
 <input type="hidden" name="matter_id" value="{{$d.MatterID}}">
 <label>Title <input name="title" required></label>
 <label>Assignee <select name="assignee_user_id" required>
-{{range $d.Users}}{{if .Active}}<option value="{{.ID}}">{{.Name}}</option>{{end}}{{end}}
+{{range $d.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 </select></label>
 <label>Due <input type="date" name="due_on"></label>
 <button>Save task</button>

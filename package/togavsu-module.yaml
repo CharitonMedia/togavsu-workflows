@@ -222,6 +222,8 @@ help:
       body: |
         The **Tasks** tab and **My tasks** widget list open work by assignee and due date.
         Every firm user sees every matter's tasks.
+        Tasks and workflow steps assign only to active admins, attorneys and staff, and
+        the pickers list only those users.
         Failed and unresolved workflow runs appear below the task list. The JSON run log
         is GET /m/workflows/api/runs with matter_id, limit and offset. Page size is
         capped by runs_page_limit, including requests without a limit. Failed events

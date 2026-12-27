@@ -415,7 +415,10 @@ WHERE active = true AND event_action = $1`, action)
 				continue
 			}
 			aid := app.ID
-			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), &aid, "applied", nil); err != nil && firstErr == nil {
+			// Steps that wait on what the firm must still supply (a missing
+			// assignee, an undated milestone) keep the run 'applied' and carry
+			// the joined explanation in its error_message.
+			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), &aid, "applied", s.waitingNote(ctx, aid)); err != nil && firstErr == nil {
 				firstErr = err
 			}
 		case "run_step":
@@ -434,7 +437,9 @@ WHERE active = true AND event_action = $1`, action)
 				continue
 			}
 			aid := app.ID
-			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), &aid, "step_done", nil); err != nil && firstErr == nil {
+			// A step a run_step trigger leaves waiting reports done like a
+			// document step left for a person, carrying the explanation.
+			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), &aid, "step_done", s.waitingNote(ctx, aid)); err != nil && firstErr == nil {
 				firstErr = err
 			}
 		default:
