@@ -158,6 +158,16 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 	var unresolved error
 	for _, p := range pendingSteps {
 		if err := s.materializeStep(ctx, tok, matter, appID, p.appliedID, p.step, p.due, appliedBy, nil); err != nil {
+			if isWaiting(err) {
+				// The step waits on what the firm must still supply (a missing
+				// assignee or a milestone date): it stays open with the
+				// explanation as its note, and Retry re-evaluates it.
+				if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET error_message = $2, updated_at = $3 WHERE id = $1`,
+					p.appliedID, truncateErr(err), s.now()); uerr != nil {
+					s.c.Log.Printf("workflows: mark step waiting: %v", uerr)
+				}
+				continue
+			}
 			if tok == "" && (isStatus(err, http.StatusForbidden) || isStatus(err, http.StatusNotFound)) {
 				unresolved = errors.Join(unresolved, err)
 			}
@@ -196,43 +206,60 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 	}, unresolved
 }
 
-func (s *Server) resolveAssignee(matter coreMatter, st Step) (string, error) {
+// resolveAssignee names the user a step is assigned to. A missing assignee the firm
+// can still supply (no responsible attorney, no assigned staff, no named user) is a
+// waiting refusal; so is an assignee the directory says may not hold the assignment.
+// A directory that cannot answer does not hold the step: the core's own rules still
+// guard the record the step creates.
+func (s *Server) resolveAssignee(ctx context.Context, tok string, matter coreMatter, st Step) (string, error) {
+	var id string
 	switch st.AssigneeRule {
 	case "responsible_attorney":
 		if matter.ResponsibleAttorneyUserID == nil || *matter.ResponsibleAttorneyUserID == "" {
-			return "", unprocessable("matter has no responsible attorney", nil)
+			return "", waiting("matter has no responsible attorney")
 		}
-		return *matter.ResponsibleAttorneyUserID, nil
+		id = *matter.ResponsibleAttorneyUserID
 	case "paralegal":
 		if len(matter.AssignedStaffUserIDs) == zero {
-			return "", unprocessable("matter has no assigned staff for paralegal", nil)
+			return "", waiting("matter has no assigned staff for paralegal")
 		}
-		return matter.AssignedStaffUserIDs[zero], nil
+		id = matter.AssignedStaffUserIDs[zero]
 	case "named_user":
 		if st.AssigneeUserID == nil || *st.AssigneeUserID == "" {
-			return "", unprocessable("named_user step has no assignee", nil)
+			return "", waiting("named_user step has no assignee")
 		}
-		return *st.AssigneeUserID, nil
+		id = *st.AssigneeUserID
 	default:
 		return "", unprocessable("unknown assignee_rule", nil)
 	}
+	eligible, name, err := s.assigneeEligible(ctx, tok, id)
+	if err != nil {
+		s.c.Log.Printf("workflows: assignee directory check for %s: %v", id, err)
+		return id, nil
+	}
+	if !eligible {
+		return "", waiting(assigneeRefusal(name))
+	}
+	return id, nil
 }
 
 // materializeStep makes what the step stands for. inputs are the values a person typed
-// for a document step; every other kind ignores them.
+// for a document step; every other kind ignores them. A task, deadline or calendar
+// step whose milestone has no date yet waits with an explanation instead of making an
+// undated record.
 func (s *Server) materializeStep(ctx context.Context, tok string, matter coreMatter, appID, appliedID string, st Step, due *time.Time, actor string, inputs map[string]string) error {
-	assignee, err := s.resolveAssignee(matter, st)
+	assignee, err := s.resolveAssignee(ctx, tok, matter, st)
 	if err != nil {
 		return err
 	}
 	now := s.now()
 	switch st.Kind {
 	case "task":
-		taskID := newID()
-		var dueOn any
-		if due != nil {
-			dueOn = due.Format(time.DateOnly)
+		if due == nil {
+			return undatedMilestoneWait(st.MilestoneKey)
 		}
+		taskID := newID()
+		dueOn := due.Format(time.DateOnly)
 		var createdBy any
 		if actor != "" {
 			createdBy = actor
@@ -262,7 +289,7 @@ func (s *Server) materializeStep(ctx context.Context, tok string, matter coreMat
 
 	case "deadline":
 		if due == nil {
-			return unprocessable("deadline step has no due date", nil)
+			return undatedMilestoneWait(st.MilestoneKey)
 		}
 		var out struct {
 			ID string `json:"id"`
@@ -280,7 +307,7 @@ func (s *Server) materializeStep(ctx context.Context, tok string, matter coreMat
 
 	case "calendar_event":
 		if due == nil {
-			return unprocessable("calendar step has no due date", nil)
+			return undatedMilestoneWait(st.MilestoneKey)
 		}
 		kind := "other"
 		if st.CalendarKind != nil && *st.CalendarKind != "" {
@@ -538,7 +565,7 @@ func (s *Server) retryStep(ctx context.Context, v viewer, stepID string, inputs 
 		return AppliedStep{}, unprocessable(documentMadeRefusal, nil)
 	}
 	if st.Runnable() == "" {
-		return AppliedStep{}, unprocessable("only a failed step can be retried", nil)
+		return AppliedStep{}, unprocessable("only a failed or waiting step can be retried", nil)
 	}
 	var appliedAt time.Time
 	var app Application
@@ -569,6 +596,15 @@ func (s *Server) retryStep(ctx context.Context, v viewer, stepID string, inputs 
 		return AppliedStep{}, err
 	}
 	if err := s.materializeStep(ctx, v.Token, matter, app.ID, stepID, step, due, v.UserID, inputs); err != nil {
+		if isWaiting(err) {
+			// The step still waits on what the firm must supply: keep it open
+			// with the fresh explanation as its note, as applying it left it.
+			if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'open', error_message = $2, updated_at = $3 WHERE id = $1 AND document_file_id IS NULL`,
+				stepID, truncateErr(err), s.now()); uerr != nil {
+				s.c.Log.Printf("workflows: retry mark waiting: %v", uerr)
+			}
+			return s.getAppliedStep(ctx, stepID)
+		}
 		if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, updated_at = $3 WHERE id = $1 AND document_file_id IS NULL`,
 			stepID, truncateErr(err), s.now()); uerr != nil {
 			s.c.Log.Printf("workflows: retry mark failed: %v", uerr)
@@ -669,15 +705,27 @@ VALUES ($1,$2,$3,$4,$5)`, newID(), appID, m.Key, m.Name, on); err != nil {
 	if err := tx.Commit(); err != nil {
 		return Application{}, err
 	}
+	stepWaits := false
 	if err := s.materializeStep(ctx, "", matter, appID, asID, st, dueT, "", nil); err != nil {
-		if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, updated_at = $3 WHERE id = $1`,
-			asID, truncateErr(err), s.now()); uerr != nil {
-			s.c.Log.Printf("workflows: run_step mark failed: %v", uerr)
+		if !isWaiting(err) {
+			if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET status = 'failed', error_message = $2, updated_at = $3 WHERE id = $1`,
+				asID, truncateErr(err), s.now()); uerr != nil {
+				s.c.Log.Printf("workflows: run_step mark failed: %v", uerr)
+			}
+			return Application{}, err
 		}
-		return Application{}, err
+		// Like a document step a trigger leaves for a person, the step waits
+		// open with the explanation as its note; the run reports it done.
+		if _, uerr := s.c.DB.ExecContext(ctx, `UPDATE applied_steps SET error_message = $2, updated_at = $3 WHERE id = $1`,
+			asID, truncateErr(err), s.now()); uerr != nil {
+			s.c.Log.Printf("workflows: run_step mark waiting: %v", uerr)
+		}
+		stepWaits = true
 	}
-	if err := s.setApplicationMilestones(ctx, "", appID); err != nil {
-		return Application{}, err
+	if !stepWaits {
+		if err := s.setApplicationMilestones(ctx, "", appID); err != nil {
+			return Application{}, err
+		}
 	}
 	return Application{
 		ID: appID, MatterID: matterID, TemplateID: templateID, VersionID: versionID,

@@ -385,7 +385,7 @@ type stepInput struct {
 	OffsetDays         *int    `json:"offset_days" doc:"Days after the milestone (negative for before)"`
 	OffsetUnit         *string `json:"offset_unit" doc:"business or calendar"`
 	AssigneeRule       *string `json:"assignee_rule" doc:"responsible_attorney, paralegal or named_user"`
-	AssigneeUserID     *string `json:"assignee_user_id" doc:"User id when assignee_rule is named_user"`
+	AssigneeUserID     *string `json:"assignee_user_id" doc:"User id when assignee_rule is named_user; an active admin, attorney or staff user"`
 	CalendarKind       *string `json:"calendar_kind" doc:"Calendar event kind for calendar_event steps"`
 	DocumentTemplateID *string `json:"document_template_id" doc:"Document template id for document steps"`
 	MessageSubject     *string `json:"message_subject" doc:"Subject for message steps"`
@@ -500,6 +500,12 @@ func (s *Server) updateStep(ctx context.Context, v viewer, templateID, stepID st
 	if !validMessageRole(toRole) {
 		return Step{}, unprocessable("message_to_role must be client, opposing party or other", nil)
 	}
+	rule, assignee, err := s.normalizeAssignee(ctx, v.Token, found.AssigneeRule, found.AssigneeUserID)
+	if err != nil {
+		return Step{}, err
+	}
+	found.AssigneeRule = rule
+	found.AssigneeUserID = assignee
 	_, err = s.c.DB.ExecContext(ctx, `UPDATE steps SET kind = $2, title = $3, milestone_key = $4, offset_days = $5, offset_unit = $6,
 assignee_rule = $7, assignee_user_id = $8, calendar_kind = $9, document_template_id = $10, message_subject = $11,
 message_body = $12, message_auto_send = $13, message_to_role = $14, position = $15, sets_milestone_key = $17 WHERE id = $1 AND version_id = $16`,
@@ -574,10 +580,14 @@ func (s *Server) addStep(ctx context.Context, v viewer, templateID string, in st
 	if kind == "document" && !hasDocumentTemplate(in.DocumentTemplateID) {
 		return Step{}, unprocessable(pickDocumentTemplate, nil)
 	}
+	rule, assignee, err := s.normalizeAssignee(ctx, v.Token, rule, in.AssigneeUserID)
+	if err != nil {
+		return Step{}, err
+	}
 	st := Step{
 		ID: newID(), VersionID: vid, Kind: kind, Title: title,
 		MilestoneKey: milestone, OffsetDays: offset, OffsetUnit: unit,
-		AssigneeRule: rule, AssigneeUserID: in.AssigneeUserID, CalendarKind: in.CalendarKind,
+		AssigneeRule: rule, AssigneeUserID: assignee, CalendarKind: in.CalendarKind,
 		DocumentTemplateID: in.DocumentTemplateID, MessageSubject: subj, MessageBody: body,
 		MessageAutoSend: auto, MessageToRole: toRole, SetsMilestoneKey: sets, Position: pos,
 	}

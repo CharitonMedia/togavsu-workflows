@@ -67,7 +67,9 @@
 <label>Offset days <input name="offset_days" type="number" value="0"></label>
 <label>Unit <select name="offset_unit"><option value="business">business</option><option value="calendar">calendar</option></select></label>
 <label>Assignee <select name="assignee_rule"><option value="responsible_attorney">Responsible attorney</option><option value="paralegal">Paralegal</option><option value="named_user">Named user</option></select></label>
-<label>Assignee user id <input name="assignee_user_id"></label>
+<label>Named user (named_user rule only) <select name="assignee_user_id"><option value="">None</option>
+{{range $d.Users}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+</select></label>
 <label>Calendar kind <input name="calendar_kind"></label>
 {{if $d.DocNotice}}<p class="error">{{$d.DocNotice}}</p>{{else}}<label>Document template (document steps) <select name="document_template_id"><option value="">None</option>
 {{range $d.DocTemplates}}<option value="{{.TemplateID}}">{{.Name}}</option>{{end}}

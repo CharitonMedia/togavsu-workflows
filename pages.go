@@ -111,7 +111,7 @@ func (s *Server) addTaskPage(w http.ResponseWriter, r *http.Request, v viewer) {
 		s.fail(w, r, err)
 		return
 	}
-	s.page(w, r, v, "add_task", "Add task", &m, map[string]any{"Users": users})
+	s.page(w, r, v, "add_task", "Add task", &m, map[string]any{"Users": assignableUsers(users)})
 }
 
 func (s *Server) templatesPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -148,6 +148,11 @@ func (s *Server) templatePage(w http.ResponseWriter, r *http.Request, v viewer) 
 		s.fail(w, r, err)
 		return
 	}
+	users, err := s.directoryUsers(r.Context(), v.Token)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	// The page opens whether or not Documents answers; the notice takes the select's place.
 	docs, notice := s.documentTemplates(r.Context(), v.Token)
 	names := map[string]string{}
@@ -165,7 +170,7 @@ func (s *Server) templatePage(w http.ResponseWriter, r *http.Request, v viewer) 
 		}
 	}
 	s.screen(w, r, v, "template", layoutTemplate, view.Template.Name, nil, map[string]any{"T": view, "Areas": areaList(areas), "Events": triggerEvents,
-		"DocTemplates": docs, "DocNotice": notice, "DocNames": docNames})
+		"DocTemplates": docs, "DocNotice": notice, "DocNames": docNames, "Users": assignableUsers(users)})
 }
 
 func (s *Server) quickTaskPage(w http.ResponseWriter, r *http.Request, v viewer) {
@@ -185,7 +190,7 @@ func (s *Server) quickTaskPage(w http.ResponseWriter, r *http.Request, v viewer)
 		s.fail(w, r, err)
 		return
 	}
-	s.screen(w, r, v, "quick", layoutQuick, "New task", nil, map[string]any{"Matters": page.Data, "Users": users, "Q": r.URL.Query().Get("q"), "MatterID": r.URL.Query().Get("matter_id")})
+	s.screen(w, r, v, "quick", layoutQuick, "New task", nil, map[string]any{"Matters": page.Data, "Users": assignableUsers(users), "Q": r.URL.Query().Get("q"), "MatterID": r.URL.Query().Get("matter_id")})
 }
 
 func (s *Server) searchPage(w http.ResponseWriter, r *http.Request, v viewer) {
