@@ -47,3 +47,21 @@ func TestRefusedFormShowsTheMessageOnThePage(t *testing.T) {
 		t.Fatalf("JSON post: %d %s", api.Code, api.Body)
 	}
 }
+
+func TestTaskFormsConfirmSavedTaskForAnotherAssignee(t *testing.T) {
+	k := installed(t)
+	w := k.world()
+	u := k.As(coretest.Attorney)
+	for _, back := range []string{"/matter?matter_id=" + w.Matter, "/tasks"} {
+		fields := url.Values{"context": {k.ctx(coretest.Attorney, w.Matter)}, "csrf": {k.frameCSRF(u)}, "_return": {back}, "matter_id": {w.Matter}, "title": {"Review Sample exhibits"}, "assignee_user_id": {k.Staff.ID}, "due_on": {"2026-11-19"}}
+		r := k.want(u.Do(http.MethodPost, workflows.Prefix+"/api/tasks", fields, "X-CSRF-Token", ""), http.StatusSeeOther)
+		loc, err := url.Parse(r.Loc)
+		if err != nil || loc.Path != workflows.Prefix+"/tasks" || loc.Query().Get("task_id") == "" || loc.Query().Get("context") != fields.Get("context") {
+			t.Fatalf("unexpected confirmation location: %s", r.Loc)
+		}
+		page := k.want(u.Do(http.MethodGet, r.Loc, nil), http.StatusOK).Body
+		if !strings.Contains(page, "Task saved.") || !strings.Contains(page, "Review Sample exhibits") || !strings.Contains(page, "/tasks/"+loc.Query().Get("task_id")+"/comments") {
+			t.Fatalf("no saved task confirmation: %s", page)
+		}
+	}
+}
