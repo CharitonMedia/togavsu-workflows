@@ -280,6 +280,11 @@ func (s *Server) createTaskAPI(w http.ResponseWriter, r *http.Request, v viewer)
 		s.fail(w, r, err)
 		return
 	}
+	// The matter workflow page and the creator's own queue can both
+	// omit a task assigned to someone else. Show the saved task itself.
+	if wantsPage(r) != "" && s.back(w, r, "/tasks?task_id="+t.ID, "message", "Task saved.") {
+		return
+	}
 	s.done(w, r, http.StatusCreated, t)
 }
 
