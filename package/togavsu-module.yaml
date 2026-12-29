@@ -172,67 +172,188 @@ help:
   pages:
     - id: overview
       title: Workflows
-      keywords: [workflow, template, task, milestone, trigger]
+      keywords: [workflow, template, task, milestone, trigger, checklist, apply workflow, steps, matter workflow, court date moved, move dates, generate document, waiting step, failed step, skipped step, client message, retry]
       covers: [/modules/workflows/tabs/tasks, /modules/workflows/tabs/matter-workflow]
       body: |
-        Give each practice area its standard steps. Apply a versioned template to a matter,
-        or let a trigger apply it. The module also holds the firm's tasks.
+        ### What Workflows does
+        Workflows gives each kind of case its standard steps. An admin builds a template once, with the tasks, deadlines, calendar events, documents, and client messages the case needs. You apply it to a matter, and Togavsu makes the steps and works out their dates.
 
-        **Where it is:** the home **Tasks** tab, the matter **Workflow** tab, and admin
-        **Workflow templates**.
+        It also holds the firm's tasks, whether or not they came from a template.
 
-        **Document steps:** a document step asks Documents for its document when the
-        workflow is applied, and links to the file when it is done. If Documents needs a
-        value the matter can't fill, the step shows a field for each one: fill them in
-        and press **Retry**. The values go to Documents and are not kept, so a second
-        refusal asks for them again. A step that a trigger made waits for a person:
-        press **Generate** on the matter **Workflow** tab, and the document is made in
-        your name. If Documents isn't connected, the step is skipped and the rest of
-        the workflow runs. After an admin installs Documents and links it to Workflows
-        on the Modules page, press **Generate**.
+        Admins, attorneys, and staff can use it. Only admins can build templates. Accountants and clients don't see it.
 
-        Each Workflows screen can be arranged with Customize: move or hide panels and save
-        setups. Agents read and change a screen's layout with GET and PUT
-        `/api/v1/me/layout?page=m.workflows.<page>`, or with the layout endpoints on
-        the **Agent endpoints** page.
+        ### Where to find Workflows
+        - [Tasks](/modules/workflows/tabs/tasks), under Activity in the sidebar: your tasks and the team's.
+        - **Workflow**, a tab on each matter: the templates applied to it, their steps and dates, and client messages.
+        - **Add task**, a button on each matter, and **Task** in the New menu at the top of every page.
+        - **My tasks**, a Home widget.
+        - [Workflow templates](/modules/workflows/tabs/templates), under Litigation in the sidebar, for admins.
 
-        The JSON endpoints under `/m/workflows/api/` are listed on the
-        **Agent endpoints** page.
+        If a panel is missing from one of these screens, click **Customize** and look for it among the hidden ones.
+
+        ### Apply a workflow to a matter
+        1. Open the matter and click its **Workflow** tab.
+        2. Under **Apply workflow**, pick a **Template** and click **Apply**.
+        3. Look at **Milestones** and set the dates that are missing.
+        4. Look at **Steps** for any that failed or are waiting.
+
+        Check the matter and the template before you click. The screen has no way to remove a workflow. Applying the same template twice makes a second set of every task and deadline. The list shows every active template, not only the ones for this practice area.
+
+        ### Set or move a milestone date on a matter
+        Step dates count from milestones, such as the day a petition was filed. Only the day the matter was opened fills in by itself, and only when the template has a milestone for it. You enter the others.
+
+        1. On the matter's **Workflow** tab, go to **Milestones**. If more than one workflow was applied, click the right one under **Applied workflows** first.
+        2. Pick the date and click **Move**.
+        3. Under **Steps**, click **Retry** on each step that was waiting for that date.
+
+        If the date changes later, use **Move** again. Open tasks, deadlines, and events move with it. Finished ones stay where they are. Move doesn't check court rules for you, so look over the new deadlines.
+
+        ### What a step's status means on the Workflow tab
+        - Open: made, and not finished. Calendar event steps stay open even after the day passes.
+        - Done: the task or deadline was marked done, the document was made, or the message was sent.
+        - Waived: someone decided it isn't needed.
+        - Failed: Togavsu couldn't make it. The reason is beside it. Fix that, then click **Retry**.
+        - Skipped: it couldn't run yet, such as a document step when Documents isn't connected.
+
+        A deadline step finishes when you mark the deadline done on the calendar. A task step finishes when you click **Done** on the task.
+
+        ### Why a workflow step failed or is waiting
+        Read the note beside the step on the matter's **Workflow** tab, fix the cause, and click **Retry**.
+
+        - A milestone "has no date yet": set it under **Milestones** first.
+        - "matter has no responsible attorney": add one on the matter's details.
+        - "matter has no assigned staff for paralegal": add a staff member to the matter. The first one listed gets the paralegal steps.
+        - "is not an eligible assignee": the person named in the template left or changed roles. An admin adds a step for someone else to the template.
+        - "matter has no client party contact": add the client on the matter's People tab.
+
+        If a step names a milestone that isn't listed at all, the template has a mistake that an admin has to fix.
+
+        ### Make a document from a workflow step
+        On the matter's **Workflow** tab, a document step makes its document when you apply the workflow. **Open document** opens the file when it's ready.
+
+        - If a trigger applied the workflow, the step waits for a person. Click **Generate**, and the document is made in your name.
+        - If Documents needs something the matter doesn't have, the step shows a box for each missing value. Fill them in and click **Retry**. They aren't saved, so a second refusal asks for them again.
+        - "Documents isn't connected" means an admin has to install Documents and link it to Workflows. The rest of the workflow still runs. Click **Generate** after that's done.
+
+        ### Send a client message from a workflow
+        Message steps write an email to the client. On the matter's **Workflow** tab, **Messages** lists each one as draft, sent, or failed. Click **Send** to email it to the matter's client.
+
+        Read the draft first. It goes exactly as written, you can't edit it on this screen, and you can't take it back. If the words are wrong for this client, don't click **Send**. Write your own email instead. Some templates mark a message to go by itself, and those are sent as soon as the step runs.
+
+        If one failed, check that the client has an email address on their contact, then click **Send** again.
     - id: templates
       title: Workflow templates
-      keywords: [template, version, step, milestone, trigger]
+      keywords: [template, version, step, milestone, trigger, build a workflow, new template, edit template, add step, automatic workflow, archive template, offset days, business days, holidays, assign to paralegal, checklist template, practice area]
       covers: [/modules/workflows/tabs/templates]
       body: |
-        Admins keep versioned lists of tasks, deadlines, calendar events, documents and
-        messages, timed from named milestones in business or calendar days. A document
-        step names its document template, picked by name from the Documents list.
+        ### Build a workflow template
+        Admins do this on [Workflow templates](/modules/workflows/tabs/templates). Everyone else sees "This page isn't available to you."
 
-        Applying takes the current version; later edits never change a matter it was
-        already applied to. Message steps draft for a person by default; mark one
-        auto-send when the firm wants the module to send through core mail.
+        1. Under **New template**, type a **Name**, pick a **Practice area** if you like, and click **Save template**.
+        2. Open the template. Add its dates first with **Add milestone**.
+        3. Add each step with **Add step**.
+        4. Try it on a practice matter before you use it on a client's.
 
-        A step can set a milestone when it is done: the milestone takes that day, and
-        the open steps on it move. A trigger fires on a matter created, updated or
-        closed, a deadline marked done, a calendar event created, a file categorized
-        by Doc Tender, or an intake questionnaire submitted.
+        The practice area is only a label. Anyone can still apply the template to any matter. You can't change it on this screen later, so pick with care.
+
+        ### Add a milestone to a workflow template
+        A milestone is a date that steps count from, such as service or trial. Open the template from [Workflow templates](/modules/workflows/tabs/templates) and click **Add milestone** when you've filled in:
+
+        - **Key:** a short code in lowercase letters, digits, and underscores, such as petition_filed.
+        - **Name:** what staff see on the matter.
+        - **Position:** where it goes in the list.
+
+        Use the key matter_opened for the day the matter was opened. That's the only milestone Togavsu fills in by itself. Staff enter the rest on each matter.
+
+        ### Add a step to a workflow template
+        Open the template from [Workflow templates](/modules/workflows/tabs/templates) and fill in **Add step**:
+
+        - **Kind:** task, deadline, calendar_event, document, or message.
+        - **Milestone key:** the date it counts from. It has to match a milestone's key exactly, or the step never gets a date.
+        - **Offset days** and **Unit:** how far from the milestone, in business or calendar days. A minus number means before it.
+        - **Assignee:** the responsible attorney, the paralegal, or a named user.
+        - **Sets milestone when done:** finishing the step puts that day's date on another milestone, and open steps that count from it move.
+
+        A document step also needs a **Document template**, and a message step needs a subject and body.
+
+        ### Let a workflow message go out without anyone checking it
+        On a message step in **Add step**, on the template's page under [Workflow templates](/modules/workflows/tabs/templates), **Auto-send message** makes Togavsu email the client as soon as the step runs. Without it, the message waits as a draft on the matter until a person clicks **Send**.
+
+        Leave it off unless the words fit every client who'll get them. The message goes exactly as you typed it, with no names or dates filled in, and nobody sees it first.
+
+        ### Change a template that's already in use
+        Open the template from [Workflow templates](/modules/workflows/tabs/templates) and add what you need. If it has been applied to a matter, Togavsu starts a new version by itself. Matters keep the version they were given, and new ones get the current version. **New version** starts one by hand.
+
+        The screen can add steps, milestones, and triggers, but it can't edit or remove them. To take something out, build a new template without it. Then open the old one and change its status to **Archived**, so that nobody picks it.
+
+        ### Apply a workflow by itself with a trigger
+        A trigger starts work when something happens on a matter. Open the template from [Workflow templates](/modules/workflows/tabs/templates) and use **Add trigger**. Pick the **Event**: a matter created, updated, or closed, a deadline marked done, a calendar event created, a file categorized by Doc Tender, or an intake questionnaire submitted. Narrow it by **Practice area**, or by one **Field** and its value. Then pick **Apply workflow** or **Run step**.
+
+        Avoid Matter updated with **Apply workflow**. It fires on every save of a matching matter, and each time adds another full set of steps.
+
+        ### Stop a trigger, or fix one that runs when it shouldn't
+        The screen can't remove a trigger or switch it off, and archiving the template doesn't stop it. A trigger on an archived template still runs. If one is adding steps you don't want, an admin can disable Workflows on [Administrative > Modules and marketplace](/admin?tab=modules) while you get help, which also stops tasks and reminders.
+
+        A trigger set to **Run step** stops working after its template gets a new version, because it still points to the old version's step. Add the trigger again on the current version. Failures are listed under **Failed workflow runs** on the [Tasks](/modules/workflows/tabs/tasks) tab.
+
+        ### Set business days and holidays for workflow dates
+        Steps that count in business days skip weekends. They skip holidays only if an admin lists them, and the list starts empty.
+
+        On [Administrative > Modules and marketplace](/admin?tab=modules), on the Workflows card:
+
+        - **Holiday dates to skip for business-day offsets (YYYY-MM-DD, comma-separated)**: add the court holidays for the year, and update it each year.
+        - **Business weekdays (comma-separated, 1=Monday … 7=Sunday)**: starts as Monday to Friday.
+
+        Workflow dates are a planning aid. They don't apply court rules on counting days, so check each filing deadline yourself.
     - id: tasks
       title: Tasks
-      keywords: [task, due, widget]
+      keywords: [task, tasks, due, widget, to do, to-do list, add a task, assign a task, my tasks, team tasks, overdue, mark done, finish a task, task reminder, comment on a task, reassign, failed workflow runs]
       covers: [/modules/workflows/tabs/tasks, workflows.my-tasks]
       body: |
-        The **Tasks** tab and **My tasks** widget list open work by assignee and due date.
-        Every firm user sees every matter's tasks.
-        Tasks and workflow steps assign only to active admins, attorneys and staff, and
-        the pickers list only those users.
-        Failed and unresolved workflow runs appear below the task list. The JSON run log
-        is GET /m/workflows/api/runs with matter_id, limit and offset. Page size is
-        capped by runs_page_limit, including requests without a limit. Failed events
-        retry up to three attempts, then remain failed.
-        Reminders run independently on task_reminder_poll_seconds, using the firm's time
-        zone from the core firm profile. An unreadable or invalid time zone leaves
-        reminders unsent and is logged for retry.
-        An unreadable task matter records a reminder error once and pauses that task's
-        reminders until the task changes.
+        ### Find your tasks
+        Open [Tasks](/modules/workflows/tabs/tasks), under Activity in the sidebar. It opens on **My tasks**, the open tasks assigned to you, soonest due first. Tasks with no due date come last.
+
+        - Switch to **Team** to see everyone's tasks. Everyone who can use Workflows sees every matter's tasks.
+        - Pick a status: **Open**, **Done**, **Waived**, or **All**.
+        - Type part of a title under **Search title**, then click **Filter**.
+
+        The page shows up to 50 tasks, so narrow it if you can't find one. You can also search for tasks in the search box at the top of every page. The **My tasks** widget shows your next 8.
+
+        ### Add a task
+        From a matter, click **Add task**. From anywhere else, open the New menu at the top of the page, click **Task**, and find the matter. Every task belongs to an open matter.
+
+        1. Type a **Title** that says what to do.
+        2. Pick the **Assignee**. The list holds active admins, attorneys, and staff.
+        3. Set **Due** if it has a date.
+        4. Click **Save task**.
+
+        The task shows on that person's [Tasks](/modules/workflows/tabs/tasks) tab. The matter's **Workflow** tab lists only steps from templates, so to find a task you added by hand, switch Tasks to **Team** and search for its title.
+
+        ### Finish a task or comment on it
+        On the [Tasks](/modules/workflows/tabs/tasks) tab, click **Done** beside the task. If it came from a workflow, its step finishes too, and any milestone it sets gets today's date, which can move other steps.
+
+        Click **Comments** to read or write notes on a task. Type under **New comment** and click **Add comment**. Everyone who can use Workflows can read them.
+
+        There's no undo for **Done** on this screen. If you clicked it by mistake, add the task again.
+
+        ### Change, reassign, or delete a task
+        The [Tasks](/modules/workflows/tabs/tasks) tab can't change a task's title, due date, or assignee once it's saved, and it can't delete one. Do this instead:
+
+        1. Add a new task with the right details.
+        2. Leave a comment on the old one that says it was replaced.
+        3. Click **Done** on the old one.
+
+        If a task came from a workflow and only its date is wrong, set the milestone's date on the matter's **Workflow** tab with **Move**. The open tasks that count from it move too. Clicking **Done** on a workflow task can set a milestone, so check the matter's dates afterward.
+
+        ### When you get a task reminder
+        Togavsu reminds the assignee once, in the app and by email, a day before the due day ends in the firm's time zone. An admin can change **Hours before a task due date to remind the assignee** on the Workflows card on [Administrative > Modules and marketplace](/admin?tab=modules).
+
+        You won't get one if the task has no due date, or if it's already done. A task that was already reminded isn't reminded again when its date moves later. Reminders also stop while the firm's time zone is missing or wrong. Don't rely on them for court deadlines: put those on the calendar as deadlines.
+
+        ### What Failed workflow runs means
+        This list is under the tasks on the [Tasks](/modules/workflows/tabs/tasks) tab. Each line is something that should have started a workflow or a step and didn't, with the reason. Togavsu tries three times and then stops.
+
+        Open the matter and do the work by hand: apply the template, or click **Retry** on the step. If the reason says a trigger's step isn't on the current template version, an admin adds the trigger again. The list has no button to clear a line. Old ones drop off as new runs come in.
     - id: agents
       title: Agent endpoints
       keywords: [api, agent, openapi]
