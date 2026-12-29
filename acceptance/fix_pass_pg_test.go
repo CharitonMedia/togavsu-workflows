@@ -600,7 +600,7 @@ func TestDownMigrationsRestoreAndRemoveModuleSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := k.ModuleDB(workflows.ID)
-	for _, name := range []string{"0004_reminder_failures.sql", "0003_reliability.sql", "0002_views.sql", "0001_schema.sql"} {
+	for _, name := range []string{"0007_trigger_matches.sql", "0004_reminder_failures.sql", "0003_reliability.sql", "0002_views.sql", "0001_schema.sql"} {
 		if name == "0001_schema.sql" {
 			// Pending CORE-01: 0002's DROP VIEW must remain commented while the
 			// manifest checker tokenizes Down. Verify the view was preserved, then
@@ -620,7 +620,7 @@ func TestDownMigrationsRestoreAndRemoveModuleSchema(t *testing.T) {
 			t.Fatalf("Down %s: %v", name, err)
 		}
 	}
-	if n := k.moduleCount(`SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('templates','template_versions','milestones','steps','triggers','applications','matter_milestones','applied_steps','firm_tasks','task_comments','message_drafts','runs','received_events','tasks')`); n != 0 {
+	if n := k.moduleCount(`SELECT count(*) FROM information_schema.tables WHERE table_schema=current_schema() AND table_name IN ('templates','template_versions','milestones','steps','triggers','applications','matter_milestones','applied_steps','firm_tasks','task_comments','message_drafts','runs','received_events','trigger_matches','tasks')`); n != 0 {
 		t.Fatalf("Down left %d module relations", n)
 	}
 }

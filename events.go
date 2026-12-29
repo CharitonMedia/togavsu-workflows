@@ -199,7 +199,7 @@ func (s *Server) runMatterCreatedTriggers(ctx context.Context, eventID, recordID
 	if err != nil {
 		return err
 	}
-	return s.dispatchTriggers(ctx, eventID, "matter.created", matterID, matter, "", "", matterFieldMap(matter))
+	return s.dispatchTriggers(ctx, eventID, "matter.created", matterID, matter, nil, matterFieldMap(matter))
 }
 
 func (s *Server) runFieldTriggers(ctx context.Context, eventID, action, recordID, matterID string) error {
@@ -213,7 +213,12 @@ func (s *Server) runFieldTriggers(ctx context.Context, eventID, action, recordID
 	if err != nil {
 		return err
 	}
-	return s.dispatchTriggers(ctx, eventID, action, matterID, matter, "", "", matterFieldMap(matter))
+	// A matter closes once each time it is closed, but it is updated on every save.
+	var subject *triggerSubject
+	if action == "matter.updated" {
+		subject = s.subjectOf(matterID, matter.UpdatedAt)
+	}
+	return s.dispatchTriggers(ctx, eventID, action, matterID, matter, subject, matterFieldMap(matter))
 }
 
 func (s *Server) runDeadlineUpdatedTriggers(ctx context.Context, eventID, recordID, matterID string) error {
@@ -233,7 +238,7 @@ func (s *Server) runDeadlineUpdatedTriggers(ctx context.Context, eventID, record
 	fields := matterFieldMap(matter)
 	// Record fields must win over the matter's status and title.
 	fields["status"], fields["due_on"], fields["title"] = d.Status, d.DueOn, d.Title
-	return s.dispatchTriggers(ctx, eventID, "deadline.updated", matterID, matter, "", "", fields)
+	return s.dispatchTriggers(ctx, eventID, "deadline.updated", matterID, matter, s.subjectOf(recordID, d.UpdatedAt), fields)
 }
 
 func (s *Server) runCalendarCreatedTriggers(ctx context.Context, eventID, recordID, matterID string) error {
@@ -254,12 +259,12 @@ func (s *Server) runCalendarCreatedTriggers(ctx context.Context, eventID, record
 		}
 	}
 	fields := map[string]string{"kind": ev.Kind, "calendar_kind": ev.Kind}
-	return s.dispatchTriggers(ctx, eventID, "calendar_event.created", matterID, matter, "", "", fields)
+	return s.dispatchTriggers(ctx, eventID, "calendar_event.created", matterID, matter, nil, fields)
 }
 
 func (s *Server) hasActiveTrigger(ctx context.Context, action string) (bool, error) {
 	var needed bool
-	err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM triggers WHERE active=true AND event_action=$1)`, action).Scan(&needed)
+	err := s.c.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM triggers t JOIN templates p ON p.id=t.template_id AND p.status='active' WHERE t.active=true AND t.event_action=$1)`, action).Scan(&needed)
 	return needed, err
 }
 
@@ -273,7 +278,7 @@ func (s *Server) runSimpleTriggers(ctx context.Context, eventID, action, recordI
 		matter = m
 	}
 	fields := map[string]string{"record_id": recordID}
-	return s.dispatchTriggers(ctx, eventID, action, matterID, matter, "", "", fields)
+	return s.dispatchTriggers(ctx, eventID, action, matterID, matter, nil, fields)
 }
 
 // matterFieldMap is what a matter trigger's field_path may name: the matter's own
@@ -304,9 +309,89 @@ func matterFieldMap(m coreMatter) map[string]string {
 	return out
 }
 
-func (s *Server) dispatchTriggers(ctx context.Context, eventID, action, matterID string, matter coreMatter, _, _ string, fields map[string]string) error {
-	rows, err := s.c.DB.QueryContext(ctx, `SELECT id, template_id, practice_area_id, field_path, field_value, mode, step_id FROM triggers
-WHERE active = true AND event_action = $1`, action)
+// triggerSubject is the record a trigger on a repeating event watches: the matter for
+// Matter updated, the deadline for Deadline marked done. Such an event comes on every save,
+// so the trigger fires when the record starts to match, not while it goes on matching.
+type triggerSubject struct {
+	ID      string
+	Version time.Time
+}
+
+func (s *Server) subjectOf(id, updatedAt string) *triggerSubject {
+	at, err := time.Parse(time.RFC3339Nano, updatedAt)
+	if err != nil {
+		at = s.now()
+	}
+	return &triggerSubject{ID: id, Version: at}
+}
+
+// startsMatching records that the subject matches the trigger and reports whether this
+// event is the one that made it match. The one statement decides it, so two saves handled
+// at once start one workflow. A redelivery of the same event may start it again after a
+// failure. A subject that goes on matching keeps the event that started it and takes the
+// newer version, so an answer read before that version is ignored when it comes late. A
+// subject seen for the first time that the trigger already ran on, before the module kept
+// this, goes on matching.
+func (s *Server) startsMatching(ctx context.Context, triggerID, eventID string, sub *triggerSubject) (bool, error) {
+	var by string
+	err := s.c.DB.QueryRowContext(ctx, `INSERT INTO trigger_matches AS m (trigger_id, subject_id, matching, event_id, record_version)
+SELECT $1, $2, true, CASE WHEN EXISTS (SELECT 1 FROM applications a LEFT JOIN received_events r ON r.event_id = a.source_event_id
+  WHERE a.trigger_id = $1 AND a.source_event_id <> $3 AND (a.matter_id = $2 OR r.record_id = $2)) THEN '' ELSE $3 END, $4
+ON CONFLICT (trigger_id, subject_id) DO UPDATE SET matching = true, record_version = EXCLUDED.record_version,
+  event_id = CASE WHEN m.matching THEN m.event_id ELSE $3 END
+WHERE m.record_version <= EXCLUDED.record_version
+RETURNING event_id`, triggerID, sub.ID, eventID, sub.Version).Scan(&by)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && by == eventID, err
+}
+
+// stopsMatching records that the subject doesn't match, so the trigger may fire when it
+// does.
+func (s *Server) stopsMatching(ctx context.Context, triggerID, eventID string, sub *triggerSubject) error {
+	_, err := s.c.DB.ExecContext(ctx, `INSERT INTO trigger_matches AS m (trigger_id, subject_id, matching, event_id, record_version)
+VALUES ($1, $2, false, $3, $4)
+ON CONFLICT (trigger_id, subject_id) DO UPDATE SET matching = false, event_id = EXCLUDED.event_id, record_version = EXCLUDED.record_version
+WHERE m.record_version <= EXCLUDED.record_version`, triggerID, sub.ID, eventID, sub.Version)
+	return err
+}
+
+// forgetMatch takes back what startsMatching recorded for an event that then started no
+// workflow, so its redelivery or the next save tries again.
+func (s *Server) forgetMatch(ctx context.Context, triggerID, eventID string, sub *triggerSubject) error {
+	if sub == nil {
+		return nil
+	}
+	_, err := s.c.DB.ExecContext(ctx, `UPDATE trigger_matches SET matching = false WHERE trigger_id = $1 AND subject_id = $2 AND event_id = $3
+AND NOT EXISTS (SELECT 1 FROM applications WHERE trigger_id = $1 AND source_event_id = $3)`, triggerID, sub.ID, eventID)
+	return err
+}
+
+// triggerMatches reports whether the event's matter and fields meet the trigger's practice
+// area, field and value.
+func triggerMatches(action string, practice sql.NullString, path, value string, matter coreMatter, fields map[string]string) bool {
+	if practice.String != "" && (matter.ID == "" || practice.String != matter.PracticeAreaID) {
+		return false
+	}
+	if path != "" {
+		if got, ok := fields[path]; !ok || got != value {
+			return false
+		}
+	}
+	// A deadline trigger with no other field fires only on a deadline that is done.
+	if action == "deadline.updated" && (path == "" || path == "status") {
+		return (value == "" || value == "done") && fields["status"] == "done"
+	}
+	return true
+}
+
+// dispatchTriggers runs the event's active triggers. An archived template's triggers wait
+// until it is active again.
+func (s *Server) dispatchTriggers(ctx context.Context, eventID, action, matterID string, matter coreMatter, subject *triggerSubject, fields map[string]string) error {
+	rows, err := s.c.DB.QueryContext(ctx, `SELECT t.id, t.template_id, t.practice_area_id, t.field_path, t.field_value, t.mode, t.step_id
+FROM triggers t JOIN templates p ON p.id = t.template_id AND p.status = 'active'
+WHERE t.active = true AND t.event_action = $1`, action)
 	if err != nil {
 		return err
 	}
@@ -338,38 +423,17 @@ WHERE active = true AND event_action = $1`, action)
 			}
 			continue
 		}
-		if t.Practice.Valid && t.Practice.String != "" && (matter.ID == "" || t.Practice.String != matter.PracticeAreaID) {
+		if !triggerMatches(action, t.Practice, t.FieldPath, t.FieldValue, matter, fields) {
+			if subject != nil {
+				if err := s.stopsMatching(ctx, tid, eventID, subject); err != nil {
+					firstErr = errors.Join(firstErr, err)
+					continue
+				}
+			}
 			if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
 				firstErr = err
 			}
 			continue
-		}
-		if t.FieldPath != "" {
-			got, ok := "", false
-			if fields != nil {
-				got, ok = fields[t.FieldPath]
-			}
-			if !ok || got != t.FieldValue {
-				if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-		}
-		if action == "deadline.updated" && (t.FieldPath == "" || t.FieldPath == "status") {
-			if t.FieldValue != "" && t.FieldValue != "done" {
-				if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-			// default: only fire when deadline is done
-			if fields["status"] != "done" {
-				if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
 		}
 		var existing string
 		var failed bool
@@ -391,6 +455,19 @@ WHERE active = true AND event_action = $1`, action)
 			firstErr = errors.Join(firstErr, err)
 			continue
 		}
+		if subject != nil {
+			starts, err := s.startsMatching(ctx, tid, eventID, subject)
+			if err != nil {
+				firstErr = errors.Join(firstErr, err)
+				continue
+			}
+			if !starts {
+				if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
+					firstErr = err
+				}
+				continue
+			}
+		}
 		mode := t.Mode
 		if mode == "" {
 			mode = "apply_workflow"
@@ -399,6 +476,7 @@ WHERE active = true AND event_action = $1`, action)
 		case "apply_workflow":
 			app, err := s.applyWorkflowCore(ctx, "", "", matterID, t.TemplateID, t.ID, eventID, nil)
 			if err != nil {
+				firstErr = errors.Join(firstErr, s.forgetMatch(ctx, tid, eventID, subject))
 				var ie *inputError
 				if errors.As(err, &ie) && ie.Code == "conflict" {
 					if err := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "skipped", nil); err != nil && firstErr == nil {
@@ -423,11 +501,13 @@ WHERE active = true AND event_action = $1`, action)
 			}
 		case "run_step":
 			if !t.Step.Valid || t.Step.String == "" {
+				firstErr = errors.Join(firstErr, s.forgetMatch(ctx, tid, eventID, subject))
 				firstErr = errors.Join(firstErr, unprocessable("run_step trigger needs step_id", nil))
 				continue
 			}
 			app, err := s.runSingleStepTrigger(ctx, matterID, t.TemplateID, t.Step.String, t.ID, eventID)
 			if err != nil {
+				firstErr = errors.Join(firstErr, s.forgetMatch(ctx, tid, eventID, subject))
 				if err2 := s.insertRun(ctx, &tid, eventID, action, strPtrOrNil(matterID), nil, "failed", err); err2 != nil && firstErr == nil {
 					firstErr = err2
 				}

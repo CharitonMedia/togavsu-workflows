@@ -81,7 +81,7 @@
 <button>Add step</button>
 </form></details>{{end}}
 {{define "template.triggers"}}{{$c := .Context}}{{$d := .Data}}{{$t := $d.T.Template}}{{if not $d.T.Triggers}}<p>None.</p>{{else}}
-<ul>{{range $d.T.Triggers}}<li>{{.EventAction}} → {{.Mode}}{{if not .Active}} <span class="tag">inactive</span>{{end}}</li>{{end}}</ul>{{end}}
+<ul>{{range $d.T.Triggers}}<li>{{.EventAction}} → {{.Mode}}{{if not .Active}} <span class="tag">inactive</span>{{else if eq $t.Status "archived"}} <span class="tag">off while archived</span>{{end}}</li>{{end}}</ul>{{end}}
 <details><summary>Add trigger</summary>
 <form method="post" action="{{prefix}}/api/templates/{{$t.ID}}/triggers"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{template "ctx" $c}}<input type="hidden" name="_return" value="/templates/{{$t.ID}}">
