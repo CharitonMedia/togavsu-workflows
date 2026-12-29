@@ -223,7 +223,7 @@ help:
         - A milestone "has no date yet": set it under **Milestones** first.
         - "matter has no responsible attorney": add one on the matter's details.
         - "matter has no assigned staff for paralegal": add a staff member to the matter. The first one listed gets the paralegal steps.
-        - "is not an eligible assignee": the person named in the template left or changed roles. An admin adds a step for someone else to the template.
+        - "is not an eligible assignee": the person named in the template left or changed roles. **Retry** keeps asking for the same person, so for this matter add a task or deadline for someone else by hand. An admin then changes the template, which counts only for matters where it's applied afterward.
         - "matter has no client party contact": add the client on the matter's People tab.
 
         If a step names a milestone that isn't listed at all, the template has a mistake that an admin has to fix.
