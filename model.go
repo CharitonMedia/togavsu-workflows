@@ -198,6 +198,7 @@ type coreMatter struct {
 	ClientPosition            string   `json:"client_position"`
 	BillingType               string   `json:"billing_type"`
 	ClosedOn                  *string  `json:"closed_on"`
+	UpdatedAt                 string   `json:"updated_at"`
 	CustomFields              []struct {
 		Key   string          `json:"key"`
 		Value json.RawMessage `json:"value"`

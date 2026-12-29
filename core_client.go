@@ -225,6 +225,8 @@ type coreDeadline struct {
 	Title    string `json:"title"`
 	Status   string `json:"status"`
 	DueOn    string `json:"due_on"`
+
+	UpdatedAt string `json:"updated_at"`
 }
 
 func (s *Server) getDeadline(ctx context.Context, tok, id string) (coreDeadline, error) {

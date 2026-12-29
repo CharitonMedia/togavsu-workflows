@@ -289,10 +289,12 @@ help:
         ### Apply a workflow by itself with a trigger
         A trigger starts work when something happens on a matter. Open the template from [Workflow templates](/modules/workflows/tabs/templates) and use **Add trigger**. Pick the **Event**: a matter created, updated, or closed, a deadline marked done, a calendar event created, a file categorized by Doc Tender, or an intake questionnaire submitted. Narrow it by **Practice area**, or by one **Field** and its value. Then pick **Apply workflow** or **Run step**.
 
-        Avoid Matter updated with **Apply workflow**. It fires on every save of a matching matter, and each time adds another full set of steps.
+        Matter updated fires once when a matter starts to match, and not again on later saves while it still matches. If you add the trigger when matters already match, each one gets the workflow the next time someone saves it. A matter that stops matching and later matches again gets it again. A deadline marked done works the same way.
 
         ### Stop a trigger, or fix one that runs when it shouldn't
-        The screen can't remove a trigger or switch it off, and archiving the template doesn't stop it. A trigger on an archived template still runs. If one is adding steps you don't want, an admin can disable Workflows on [Administrative > Modules and marketplace](/admin?tab=modules) while you get help, which also stops tasks and reminders.
+        Open the template from [Workflow templates](/modules/workflows/tabs/templates), change its status to **Archived**, and click **Save**. Its triggers stop, and each one shows **off while archived**. Work already on matters stays. Set the template back to **Active** and its triggers run again.
+
+        The screen can't remove one trigger or switch it off by itself. To keep the workflow without the trigger, build a new template without it and archive the old one.
 
         A trigger set to **Run step** stops working after its template gets a new version, because it still points to the old version's step. Add the trigger again on the current version. Failures are listed under **Failed workflow runs** on the [Tasks](/modules/workflows/tabs/tasks) tab.
 
