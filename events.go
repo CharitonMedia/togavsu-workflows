@@ -328,15 +328,18 @@ func (s *Server) subjectOf(id, updatedAt string) *triggerSubject {
 // startsMatching records that the subject matches the trigger and reports whether this
 // event is the one that made it match. The one statement decides it, so two saves handled
 // at once start one workflow. A redelivery of the same event may start it again after a
-// failure, and an answer read before a newer one is ignored. A subject seen for the first
-// time that the trigger already ran on, before the module kept this, goes on matching.
+// failure. A subject that goes on matching keeps the event that started it and takes the
+// newer version, so an answer read before that version is ignored when it comes late. A
+// subject seen for the first time that the trigger already ran on, before the module kept
+// this, goes on matching.
 func (s *Server) startsMatching(ctx context.Context, triggerID, eventID string, sub *triggerSubject) (bool, error) {
 	var by string
 	err := s.c.DB.QueryRowContext(ctx, `INSERT INTO trigger_matches AS m (trigger_id, subject_id, matching, event_id, record_version)
 SELECT $1, $2, true, CASE WHEN EXISTS (SELECT 1 FROM applications a LEFT JOIN received_events r ON r.event_id = a.source_event_id
   WHERE a.trigger_id = $1 AND a.source_event_id <> $3 AND (a.matter_id = $2 OR r.record_id = $2)) THEN '' ELSE $3 END, $4
-ON CONFLICT (trigger_id, subject_id) DO UPDATE SET matching = true, event_id = $3, record_version = EXCLUDED.record_version
-WHERE m.record_version <= EXCLUDED.record_version AND (NOT m.matching OR m.event_id = $3)
+ON CONFLICT (trigger_id, subject_id) DO UPDATE SET matching = true, record_version = EXCLUDED.record_version,
+  event_id = CASE WHEN m.matching THEN m.event_id ELSE $3 END
+WHERE m.record_version <= EXCLUDED.record_version
 RETURNING event_id`, triggerID, sub.ID, eventID, sub.Version).Scan(&by)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil

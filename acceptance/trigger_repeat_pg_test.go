@@ -59,6 +59,12 @@ func TestTriggerMatterUpdatedOncePerMatch(t *testing.T) {
 			k.saveMatter("first-match", w.Matter, circuit, 1)
 			k.saveMatter("same-court", w.Matter, circuit, 1)
 			k.saveMatter("other-field", w.Matter, map[string]any{"case_number": "26AR-CV00001"}, 1)
+			// Each save's version is kept, so an older answer that arrives late can't end the
+			// match and start the workflow again.
+			now := k.Attorney.Must(http.StatusOK, "GET", "/api/v1/matters/"+w.Matter, nil).JSON["updated_at"]
+			if n := k.moduleCount(`SELECT count(*) FROM trigger_matches WHERE subject_id=$1 AND matching AND event_id='first-match' AND record_version=$2::timestamptz`, w.Matter, now); n != 1 {
+				t.Fatalf("a save that still matches didn't keep its version %v", now)
+			}
 			k.saveMatter("left", w.Matter, associate, 1)
 			k.saveMatter("matches-again", w.Matter, circuit, 2)
 			k.saveMatter("saved-again", w.Matter, map[string]any{"case_number": "26AR-CV00002"}, 2)
